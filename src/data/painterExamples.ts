@@ -1,4 +1,5 @@
 import type { PainterId } from '../engine/script';
+import { STYLE_SCRIPTS } from './styleScripts.ts';
 
 /**
  * One worked example per painter. These are sent to the model as a few-shot reference and are
@@ -203,4 +204,8 @@ export const PAINTER_EXAMPLES: Record<PainterId, PainterExample> = {
       ],
     },
   },
+  hana: STYLE_SCRIPTS.hana,
+  aldric: STYLE_SCRIPTS.aldric,
+  cinder: STYLE_SCRIPTS.cinder,
+  otto: STYLE_SCRIPTS.otto,
 };
