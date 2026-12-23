@@ -7,6 +7,7 @@ import { TEXT_MODEL_FALLBACK, TEXT_MODEL_PRIMARY } from './engine/models';
 import { addToWall, loadWall, makeWallId, saveWall, type WallEntry } from './engine/gallery';
 import { beginSignIn, clearAuth, getAuth, loadDraft, saveDraft, type AuthSession, type SignInOutcome } from './engine/oauth';
 import { paintErrorMessage, requestPainting } from './engine/paint';
+import { animationFileName, recordAnimation } from './engine/animate';
 import { buildSequence, describeCurrent, getPainter, PALETTE, PAINTERS, type DrawingScript, type PainterId } from './engine/script';
 import { PROMPT_CARDS } from './data/promptCards';
 import { SPECIMENS, type Specimen } from './data/specimens';
@@ -89,8 +90,11 @@ export default function App({ signInOutcome, signInPending }: AppProps) {
   const [error, setError] = useState<string | null>(null);
   const [gateOpen, setGateOpen] = useState(false);
   const [copied, setCopied] = useState<string | null>(null);
+  const [animBusy, setAnimBusy] = useState(false);
+  const [animProgress, setAnimProgress] = useState(0);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const animRef = useRef(false);
   const progressRef = useRef(0);
   const savedRunsRef = useRef<Set<string>>(new Set());
   const bootedRef = useRef(false);
@@ -321,6 +325,37 @@ export default function App({ signInOutcome, signInPending }: AppProps) {
     }
   };
 
+  // Record the whole sitting from empty paper to the seal as a video file (WebM, or MP4 on Safari).
+  // It ignores the speed and pause controls and blocks a second click while it runs.
+  const saveAnimation = async () => {
+    if (!sitting || animRef.current) return;
+    const seq = sequence ?? buildSequence(sitting.script, sitting.seed);
+    animRef.current = true;
+    setAnimBusy(true);
+    setAnimProgress(0);
+    setError(null);
+    try {
+      const result = await recordAnimation(sitting.script, seq, {
+        onProgress: (fraction) => setAnimProgress(fraction),
+      });
+      const url = URL.createObjectURL(result.blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = animationFileName(slugify(sitting.title), result.extension);
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+      flash(`Saved animation · ${(result.size / 1024 / 1024).toFixed(2)} MB`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not save the animation in this browser.');
+    } finally {
+      animRef.current = false;
+      setAnimBusy(false);
+      setAnimProgress(0);
+    }
+  };
+
   const flash = (text: string) => {
     setCopied(text);
     window.setTimeout(() => {
@@ -479,6 +514,16 @@ export default function App({ signInOutcome, signInPending }: AppProps) {
               <button type="button" className="btn ghost" onClick={savePng} disabled={!sitting || status === 'idle'} data-testid="save-png">
                 Save PNG
               </button>
+              <button
+                type="button"
+                className="btn ghost"
+                onClick={() => void saveAnimation()}
+                disabled={!sitting || animBusy}
+                aria-busy={animBusy}
+                data-testid="save-animation"
+              >
+                {animBusy ? `Recording… ${Math.round(animProgress * 100)}%` : 'Save animation'}
+              </button>
               <button type="button" className="btn ghost" onClick={() => void share()} disabled={!sitting} data-testid="share-button">
                 Share
               </button>
@@ -488,6 +533,23 @@ export default function App({ signInOutcome, signInPending }: AppProps) {
                 </span>
               )}
             </div>
+            {animBusy && (
+              <div
+                className="anim-progress"
+                role="progressbar"
+                aria-label="Recording animation"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={Math.round(animProgress * 100)}
+                data-testid="anim-progress"
+              >
+                <span className="anim-progress-bar" style={{ width: `${Math.max(4, Math.round(animProgress * 100))}%` }} />
+              </div>
+            )}
+            <p className="small muted anim-note">
+              Save animation records the whole sitting from empty paper to the seal as a short silent WebM (MP4 on
+              Safari), at a fixed pace: it ignores the speed and pause buttons.
+            </p>
           </section>
 
           <aside className="side-column">
