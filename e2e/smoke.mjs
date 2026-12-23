@@ -9,13 +9,15 @@
  *
  * What it proves:
  *  1. Signed-out desktop (1280x900): the studio opens on a free specimen that paints itself stroke by
- *     stroke; the canvas is non-blank at the end; the stroke panel lists the script; zero console errors.
+ *     stroke; the canvas is non-blank at the end; the stroke panel lists the script; Save animation
+ *     records the whole sitting and downloads a valid WebM; zero console errors.
  *  2. Sign-in gate + OAuth: pressing Paint signed-out opens the gate; the sign-in button navigates to
  *     enter.pollinations.ai/authorize with code + PKCE S256, the right scope/models and no secret.
- *  3. Signed-in live path (stubbed chat endpoint): the request carries the tab token, the primary model
- *     and JSON mode; the stub script is validated, painted, shown in the stroke panel and hung on the wall;
+ *  3. Signed-in live path (stubbed chat endpoint): the request carries the tab token, the free model and
+ *     JSON mode; the stub script is validated, painted, shown in the stroke panel and hung on the wall;
  *     scrubbing the timeline pauses, resuming finishes; zero console errors.
- *  4. Mobile (390x844): specimen paints to the end, no horizontal overflow, zero console errors.
+ *  4. Mobile (390x844): specimen paints to the end, no horizontal overflow, Save animation downloads a
+ *     valid WebM, zero console errors.
  *  5. Honest probe: a fresh anonymous chat call from Node today is recorded (expected 401), which is why
  *     live sittings require sign-in. A real signed-in sitting is NOT tested here (no key in this VM).
  */
@@ -191,6 +193,29 @@ async function main() {
     const panelText = await guest.locator('[data-testid="stroke-panel"]').innerText();
     check(/24\s+strokes/i.test(panelText) && /wash/i.test(panelText) && /seal/i.test(panelText) && /line/i.test(panelText), 'stroke panel lists the script by kind');
     check((await guest.locator('[data-testid="wall-item"]').count()) === 0, 'studio wall is empty before any live painting');
+
+    // animation export: whole sitting from empty paper to the seal, recorded in the browser
+    const animDownload = guest.waitForEvent('download', { timeout: 60000 });
+    const animClick = guest.click('[data-testid="save-animation"]');
+    await guest.waitForSelector('[data-testid="anim-progress"]', { timeout: 5000 });
+    check(true, 'Save animation shows a progress indicator while recording');
+    const busyDuring = await guest.evaluate(() => {
+      const b = document.querySelector('[data-testid="save-animation"]');
+      return { disabled: b.disabled, label: (b.textContent ?? '').trim(), ariaBusy: b.getAttribute('aria-busy') };
+    });
+    check(busyDuring.disabled && busyDuring.ariaBusy === 'true' && /Recording/.test(busyDuring.label), `Save animation is disabled and reports progress while recording (${busyDuring.label})`);
+    await animClick;
+    const animDownloadEvent = await animDownload;
+    const animBuf = readFileSync(await animDownloadEvent.path());
+    const animName = animDownloadEvent.suggestedFilename();
+    report.animation = { name: animName, bytes: animBuf.length, head: animBuf.subarray(0, 4).toString('hex') };
+    check(/^slow-brush-.+\.(webm|mp4)$/.test(animName), `animation downloads with a clear name (${animName})`);
+    check(animBuf.length > 4 && animBuf[0] === 0x1a && animBuf[1] === 0x45 && animBuf[2] === 0xdf && animBuf[3] === 0xa3, `animation is a valid WebM file (magic bytes 1a 45 df a3, ${animBuf.length} bytes)`);
+    check(animBuf.length > 10_000 && animBuf.length < 6_000_000, `animation size is reasonable (${(animBuf.length / 1024).toFixed(0)} kB)`);
+    await guest.waitForFunction(() => !document.querySelector('[data-testid="anim-progress"]'), null, { timeout: 5000 }).catch(() => {});
+    check(await guest.locator('[data-testid="save-animation"]').isEnabled(), 'Save animation is enabled again after the download');
+    const animNote = await guest.locator('[data-testid="copied-note"]').innerText().catch(() => '');
+    check(/Saved animation/.test(animNote), `studio confirms the saved animation (${animNote.trim()})`);
     await guest.evaluate(() => window.scrollTo(0, 0));
     await guest.waitForTimeout(150);
     await shot(guest, 'desktop.jpg');
@@ -342,6 +367,15 @@ async function main() {
     check(tapStats.small.length === 0, `mobile buttons are at least 32px high (${tapStats.small.length ? tapStats.small.join(', ') : `${tapStats.total} buttons checked`})`);
     const mobileStats = await canvasStats(mobile);
     check(mobileStats && mobileStats.colours > 40, 'mobile canvas has real paint');
+    const mobileDownload = mobile.waitForEvent('download', { timeout: 60000 });
+    await mobile.click('[data-testid="save-animation"]');
+    const mobileDownloadEvent = await mobileDownload;
+    const mobileAnimBuf = readFileSync(await mobileDownloadEvent.path());
+    report.animationMobile = { name: mobileDownloadEvent.suggestedFilename(), bytes: mobileAnimBuf.length };
+    check(
+      mobileAnimBuf.length > 4 && mobileAnimBuf[0] === 0x1a && mobileAnimBuf[1] === 0x45 && mobileAnimBuf[2] === 0xdf && mobileAnimBuf[3] === 0xa3 && mobileAnimBuf.length > 10_000 && mobileAnimBuf.length < 6_000_000,
+      `mobile animation downloads as a valid WebM (${(mobileAnimBuf.length / 1024).toFixed(0)} kB)`,
+    );
     await mobile.evaluate(() => document.fonts && document.fonts.ready).catch(() => {});
     await mobile.evaluate(() => window.scrollTo(0, 0));
     await mobile.waitForTimeout(150);
