@@ -1174,6 +1174,61 @@ button:disabled {
   }
 }
 
+/* ---------- brush pack ---------- */
+
+.painter-brushes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.brush-chip {
+  display: inline-flex;
+  align-items: center;
+  font-size: 0.7rem;
+  line-height: 1;
+  padding: 4px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: rgba(236, 214, 178, 0.05);
+  color: var(--ink-soft);
+  white-space: nowrap;
+}
+
+.painter-card.on .brush-chip {
+  border-color: rgba(240, 194, 116, 0.4);
+}
+
+.chip.style-chip {
+  border-color: rgba(240, 194, 116, 0.35);
+  color: var(--amber);
+}
+
+.brush-heading {
+  margin: 14px 0 6px;
+  font-size: 0.76rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+.brush-bar {
+  background: linear-gradient(90deg, rgba(217, 87, 58, 0.8), rgba(240, 194, 116, 0.9));
+}
+
+.brush-label {
+  font-size: 0.78rem;
+}
+
+.specimen-style {
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--amber);
+}
+
 @media (max-width: 720px) {
   .app {
     padding: 0 14px;
