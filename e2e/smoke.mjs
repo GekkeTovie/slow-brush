@@ -9,15 +9,16 @@
  *
  * What it proves:
  *  1. Signed-out desktop (1280x900): the studio opens on a free specimen that paints itself stroke by
- *     stroke; the canvas is non-blank at the end; the stroke panel lists the script; Save animation
- *     records the whole sitting and downloads a valid WebM; zero console errors.
+ *     stroke; the canvas is non-blank at the end; the stroke panel lists the script; zero console errors.
+ *     It also checks the brush pack UI: seven style cards with their brushes, twenty prompt cards and a
+ *     sumi-e specimen that paints with several brushes and exports a PNG.
  *  2. Sign-in gate + OAuth: pressing Paint signed-out opens the gate; the sign-in button navigates to
  *     enter.pollinations.ai/authorize with code + PKCE S256, the right scope/models and no secret.
- *  3. Signed-in live path (stubbed chat endpoint): the request carries the tab token, the free model and
- *     JSON mode; the stub script is validated, painted, shown in the stroke panel and hung on the wall;
+ *  3. Signed-in live path (stubbed chat endpoint): the request carries the tab token, the free model,
+ *     JSON mode and the brush pack prompt; a sumi-e reply with one invented brush and one wild value is
+ *     validated (brush falls back, value clamps), painted, shown with its brushes and hung on the wall;
  *     scrubbing the timeline pauses, resuming finishes; zero console errors.
- *  4. Mobile (390x844): specimen paints to the end, no horizontal overflow, Save animation downloads a
- *     valid WebM, zero console errors.
+ *  4. Mobile (390x844): specimen paints to the end, no horizontal overflow, zero console errors.
  *  5. Honest probe: a fresh anonymous chat call from Node today is recorded (expected 401), which is why
  *     live sittings require sign-in. A real signed-in sitting is NOT tested here (no key in this VM).
  */
@@ -99,9 +100,16 @@ function attachErrors(page, label) {
   return errors;
 }
 
-// Use the Pip few-shot example as the stubbed model answer; it passes the studio audit.
-const STUB_SCRIPT = PAINTER_EXAMPLES.pip.raw;
-const STUB_STROKES = STUB_SCRIPT.strokes.length;
+// Use the sumi-e few-shot example as the stubbed model answer; it passes the studio audit.
+// One curve is corrupted on purpose (invented brush name + impossible taper) to prove the
+// studio repairs and falls back instead of failing the sitting.
+const STUB_BASE = PAINTER_EXAMPLES.hana.raw;
+const STUB_BAD_INDEX = STUB_BASE.strokes.findIndex((s) => s.kind === 'curve');
+const STUB_SCRIPT = {
+  ...STUB_BASE,
+  strokes: STUB_BASE.strokes.map((s, i) => (i === STUB_BAD_INDEX ? { ...s, brush: 'glitter', taper: 9 } : s)),
+};
+const STUB_STROKES = STUB_BASE.strokes.length;
 const EXPECTED_MODEL = 'openai/gpt-6.2-sol';
 
 function chatEnvelope(content) {
@@ -194,6 +202,21 @@ async function main() {
     check(/24\s+strokes/i.test(panelText) && /wash/i.test(panelText) && /seal/i.test(panelText) && /line/i.test(panelText), 'stroke panel lists the script by kind');
     check((await guest.locator('[data-testid="wall-item"]').count()) === 0, 'studio wall is empty before any live painting');
 
+    // brush pack and styles are visible in the studio UI
+    const styleIds = await guest.evaluate(() =>
+      Array.from(document.querySelectorAll('[data-testid^="painter-"]'))
+        .map((el) => el.getAttribute('data-testid'))
+        .filter((id) => id && !id.startsWith('painter-brushes-')),
+    );
+    check(
+      ['vera', 'pip', 'moss', 'hana', 'aldric', 'cinder', 'otto'].every((id) => styleIds.includes(`painter-${id}`)),
+      `seven style cards are offered (${styleIds.join(', ')})`,
+    );
+    const hanaBrushes = await guest.locator('[data-testid="painter-brushes-hana"]').innerText();
+    check(/Sumi-e ink brush/.test(hanaBrushes) && /Calligraphy nib/.test(hanaBrushes), `style cards list their brushes (${hanaBrushes.replace(/\s+/g, ' ').trim()})`);
+    const cardCount = await guest.locator('[data-testid^="prompt-card-"]').count();
+    check(cardCount === 20 && (await guest.locator('[data-testid="prompt-card-sumi-crane"]').count()) === 1 && (await guest.locator('[data-testid="prompt-card-lighthouse-fog"]').count()) === 1, `prompt deck keeps the 12 classic cards and adds 8 style cards (${cardCount} cards)`);
+
     // animation export: whole sitting from empty paper to the seal, recorded in the browser
     const animDownload = guest.waitForEvent('download', { timeout: 60000 });
     const animClick = guest.click('[data-testid="save-animation"]');
@@ -219,6 +242,26 @@ async function main() {
     await guest.evaluate(() => window.scrollTo(0, 0));
     await guest.waitForTimeout(150);
     await shot(guest, 'desktop.jpg');
+
+    // sumi-e specimen: several brushes from the pack, brush panel and a real PNG export
+    console.log('\n1b. Sumi-e specimen — brush pack, brush panel and PNG export');
+    await guest.click('[data-testid="specimen-hana-crane"]');
+    await guest.click('[data-testid="speed-4x"]');
+    await waitStatus(guest, 'done', 20000);
+    const hanaStatus = await guest.locator('[data-testid="status"]').innerText();
+    check(/Finished/.test(hanaStatus) && /35 strokes in all/.test(hanaStatus), `sumi-e specimen paints to the end (${hanaStatus.trim()})`);
+    const brushPanel = await guest.locator('[data-testid="brush-panel"]').innerText();
+    check(/Sumi-e ink brush/.test(brushPanel) && /Calligraphy nib/.test(brushPanel) && /Dry flat brush/.test(brushPanel) && /Stipple spray/.test(brushPanel), `brush panel lists the brushes the model picked (${brushPanel.replace(/\s+/g, ' ').trim().slice(0, 90)})`);
+    const hanaStats = await canvasStats(guest);
+    check(hanaStats && hanaStats.darkSamples > 10 && hanaStats.warmSamples > 5 && hanaStats.colours > 40, `sumi-e canvas shows ink, vermilion and gold (${hanaStats ? `${hanaStats.colours} colour buckets, ${hanaStats.darkSamples} ink samples, ${hanaStats.warmSamples} warm samples` : 'no canvas'})`);
+    const pngDownload = guest.waitForEvent('download', { timeout: 15000 });
+    await guest.click('[data-testid="save-png"]');
+    const pngEvent = await pngDownload;
+    const pngBuf = readFileSync(await pngEvent.path());
+    check(/^slow-brush-.+\.png$/.test(pngEvent.suggestedFilename()) && pngBuf.length > 50_000 && pngBuf[0] === 0x89 && pngBuf[1] === 0x50 && pngBuf[2] === 0x4e && pngBuf[3] === 0x47, `Save PNG still downloads a valid PNG (${pngEvent.suggestedFilename()}, ${(pngBuf.length / 1024).toFixed(0)} kB)`);
+    await guest.evaluate(() => window.scrollTo(0, 0));
+    await guest.waitForTimeout(150);
+    await shot(guest, 'desktop-sumi-e.jpg');
 
     // ---------------------------------------------------------------- 2. sign-in gate + OAuth
     console.log('\n2. Sign-in gate and OAuth URL (signed-out)');
@@ -279,6 +322,8 @@ async function main() {
         hasAuth: (request.headers().authorization ?? '').startsWith(`Bearer ${TEST_TOKEN}`),
         jsonMode: Boolean(body.response_format),
         system: String(body.messages?.[0]?.content ?? '').slice(0, 80),
+        brushGuide: String(body.messages?.[0]?.content ?? '').includes('BRUSH PACK') && String(body.messages?.[0]?.content ?? '').includes('- impasto (Impasto oil brush):'),
+        sumiStyle: /You paint in this style: Japanese ink wash \(sumi-e\)\./.test(String(body.messages?.[0]?.content ?? '')),
         user: String(body.messages?.[1]?.content ?? '').slice(0, 140),
         maxTokens: body.max_tokens,
       });
@@ -297,8 +342,8 @@ async function main() {
     check(sessionTokenWhere.session && !sessionTokenWhere.local, 'token lives in sessionStorage only, never localStorage');
     await live.click('[data-testid="speed-4x"]');
     await waitStatus(live, 'done', 15000);
-    await live.fill('[data-testid="prompt-input"]', 'the last tram');
-    await live.click('[data-testid="painter-pip"]');
+    await live.fill('[data-testid="prompt-input"]', 'a red-crowned crane in morning mist');
+    await live.click('[data-testid="painter-hana"]');
     await live.click('[data-testid="paint-button"]');
     await live.waitForFunction(() => document.querySelectorAll('[data-testid="status"]').length === 1 && document.querySelector('[data-testid="status"]').getAttribute('data-status') === 'painting', null, { timeout: 10000 });
     check(liveLog.calls.length === 1, `one model call was made (${liveLog.calls.length})`);
@@ -306,19 +351,24 @@ async function main() {
     check(call.model === EXPECTED_MODEL, `request model is the primary free text model (${call.model})`);
     check(call.hasAuth, 'request carries the tab token as a Bearer header');
     check(call.jsonMode, 'request asks for JSON object output');
-    check(/Pip Poster/.test(call.system), 'system prompt is Pip Poster’s persona');
-    check(/the last tram/.test(call.user), 'user message carries the prompt and seed');
+    check(/Hana Sumi/.test(call.system), 'system prompt is Hana Sumi’s persona');
+    check(call.brushGuide === true, 'system prompt carries the brush pack guide (one line per brush with its id and name)');
+    check(call.sumiStyle === true, 'system prompt names the painter’s style and brush pack');
+    check(/a red-crowned crane in morning mist/.test(call.user), 'user message carries the prompt and seed');
     await waitStatus(live, 'done', 20000);
-    check(true, 'stubbed script is validated and painted to the end');
-    await live.waitForFunction(() => document.querySelector('[data-testid="painting-title"]')?.textContent?.includes('The night ferry'), null, { timeout: 5000 });
+    check(true, 'stubbed script with an invented brush name is validated and painted to the end');
+    await live.waitForFunction(() => document.querySelector('[data-testid="painting-title"]')?.textContent?.includes('Crane in morning mist'), null, { timeout: 5000 });
     check(true, 'painting title comes from the model script');
     check((await live.locator('[data-testid="source-badge"]').innerText()).includes('Live sitting'), 'source badge says Live sitting');
     const livePanel = await live.locator('[data-testid="stroke-panel"]').innerText();
-    check(new RegExp(`${STUB_STROKES}\\s+strokes`, 'i').test(livePanel), `stroke panel counts the validated strokes (${livePanel.replace(/\s+/g, ' ').slice(0, 80)})`);
+    const livePanelFlat = livePanel.replace(/\s+/g, ' ');
+    check(new RegExp(`${STUB_STROKES}\\s+strokes`, 'i').test(livePanel), `stroke panel counts the validated strokes (${livePanelFlat.slice(0, 80)})`);
+    check(/1 unknown brush name fell back to the style brush/.test(livePanelFlat) && /1 value pulled back inside the sheet/.test(livePanelFlat), 'the invented brush name and wild value are repaired and reported, not fatal');
+    check(/Sumi-e ink brush/.test(livePanel) && /Calligraphy nib/.test(livePanel) && /Dry flat brush/.test(livePanel), 'brush panel shows the brushes the model picked');
     await live.waitForFunction(() => document.querySelectorAll('[data-testid="wall-item"]').length === 1, null, { timeout: 5000 });
     check(true, 'finished live painting is hung on the studio wall');
     const liveStats = await canvasStats(live);
-    check(liveStats && liveStats.darkSamples > 5 && liveStats.warmSamples > 5, 'live canvas shows ink and warm paint');
+    check(liveStats && liveStats.darkSamples > 5 && liveStats.warmSamples > 5 && liveStats.colours > 40, 'live canvas shows ink, warm paint and paper texture');
     await live.evaluate(() => document.fonts && document.fonts.ready).catch(() => {});
     await live.evaluate(() => window.scrollTo(0, 0));
     await live.waitForTimeout(150);
