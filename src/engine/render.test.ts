@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { brushTip, hatchLines, partialPolyline, sampleCurve, strokeCentre, toPx } from './render';
+import { brushTip, halfWidthAt, hatchLines, partialPolyline, ribbonPolygon, sampleCurve, strokeCentre, toPx, wobblePolyline } from './render';
 import type { Stroke } from './script';
 
 describe('coordinate helpers', () => {
@@ -55,6 +55,60 @@ describe('hatchLines', () => {
   it('rotates the lines with the angle', () => {
     const lines = hatchLines(10, 10, 30, 30, 90, 3);
     for (const [a, b] of lines) expect(a[0]).toBeCloseTo(b[0], 5);
+  });
+});
+
+describe('wobblePolyline', () => {
+  const line: Array<[number, number]> = [[0, 50], [25, 50], [50, 50], [75, 50], [100, 50]];
+
+  it('is deterministic and leaves both endpoints exactly in place', () => {
+    const a = wobblePolyline(line, 0.3, 99);
+    const b = wobblePolyline(line, 0.3, 99);
+    expect(a).toEqual(b);
+    expect(a[0]).toEqual([0, 50]);
+    expect(a[a.length - 1]).toEqual([100, 50]);
+    expect(wobblePolyline(line, 0.3, 100)).not.toEqual(a);
+  });
+
+  it('never moves a point farther than the amplitude from the path', () => {
+    const amplitude = 0.3;
+    const wobbled = wobblePolyline(line, amplitude, 7);
+    for (const p of wobbled) expect(Math.abs(p[1] - 50)).toBeLessThanOrEqual(amplitude + 1e-9);
+    expect(wobbled.some((p) => Math.abs(p[1] - 50) > 0.05)).toBe(true);
+  });
+
+  it('returns a copy for zero amplitude or a single point', () => {
+    const copy = wobblePolyline(line, 0, 3);
+    expect(copy).toEqual(line);
+    expect(copy).not.toBe(line);
+    expect(wobblePolyline([[5, 5]], 0.4, 3)).toEqual([[5, 5]]);
+  });
+});
+
+describe('brush pressure and ribbon', () => {
+  it('tapers at the ends and peaks in the middle', () => {
+    expect(halfWidthAt(0, 2, 0.5)).toBeCloseTo(0.5, 6);
+    expect(halfWidthAt(0.5, 2, 0.5)).toBeCloseTo(1, 6);
+    expect(halfWidthAt(1, 2, 0.5)).toBeCloseTo(0.5, 6);
+    expect(halfWidthAt(0.25, 2, 0.5)).toBeCloseTo(halfWidthAt(0.75, 2, 0.5), 6);
+    expect(halfWidthAt(-2, 2, 0.5)).toBeCloseTo(0.5, 6);
+    expect(halfWidthAt(9, 2, 0.5)).toBeCloseTo(0.5, 6);
+  });
+
+  it('builds a closed outline around a straight path within the stroke width', () => {
+    const pts: Array<[number, number]> = [[10, 50], [30, 50], [50, 50], [70, 50]];
+    const ribbon = ribbonPolygon(pts, 2);
+    expect(ribbon).toHaveLength(pts.length * 2);
+    for (const [x, y] of ribbon) {
+      expect(x).toBeGreaterThanOrEqual(10);
+      expect(x).toBeLessThanOrEqual(70);
+      expect(Math.abs(y - 50)).toBeLessThanOrEqual(1 + 1e-9);
+    }
+    // Left side runs forward, right side runs back, so the outline closes cleanly.
+    expect(ribbon[0][0]).toBeCloseTo(10, 6);
+    expect(ribbon[ribbon.length - 1][0]).toBeCloseTo(10, 6);
+    expect(ribbonPolygon([[5, 5]], 2)).toEqual([]);
+    expect(ribbonPolygon([[5, 5], [5, 5]], 2)).toEqual([]);
   });
 });
 

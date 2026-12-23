@@ -2,10 +2,12 @@ import { describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { buildScriptMessages, PAINTER_IDS, painterSystemPrompt } from './painters';
+import { PAINTER_EXAMPLES } from './painterExamples';
 import { PROMPT_CARDS } from './promptCards';
 import { SPECIMENS } from './specimens';
 import { requestPainting, paintErrorMessage } from '../engine/paint';
 import { PollinationsError } from '../engine/api';
+import { TEXT_MODEL_FALLBACK, TEXT_MODEL_PRIMARY } from '../engine/models';
 import { chatJson } from '../engine/api';
 
 describe('painters', () => {
@@ -70,19 +72,14 @@ describe('studio specimens', () => {
 });
 
 describe('requestPainting', () => {
-  const goodScript = JSON.stringify({
-    title: 'Test tower',
-    strokes: [
-      { kind: 'wash', color: 'ink', x: 0, y: 0, w: 100, h: 50, opacity: 0.2 },
-      { kind: 'line', color: 'ink', x1: 10, y1: 10, x2: 90, y2: 90, width: 1 },
-      { kind: 'seal', color: 'vermilion', x: 86, y: 88, size: 6, label: 'VV' },
-    ],
-  });
+  const goodRaw = PAINTER_EXAMPLES.vera.raw;
+  const goodScript = JSON.stringify(goodRaw);
+  const badRaw = JSON.stringify({ title: 'Nothing', strokes: [] });
 
-  function response(content: string) {
+  function response(content: string, model = TEXT_MODEL_PRIMARY) {
     return new Response(
       JSON.stringify({
-        model: 'openai/gpt-5.4-nano',
+        model,
         choices: [{ message: { role: 'assistant', content } }],
         usage: { prompt_tokens: 100, completion_tokens: 50 },
       }),
@@ -90,33 +87,91 @@ describe('requestPainting', () => {
     );
   }
 
-  it('returns a checked script and the usage from the model', async () => {
+  function errorResponse(status: number, message = 'nope') {
+    return new Response(JSON.stringify({ error: { message } }), { status, headers: { 'Content-Type': 'application/json' } });
+  }
+
+  it('returns a checked script and the usage from the primary model', async () => {
     const fetchImpl = vi.fn(async () => response(goodScript)) as unknown as typeof fetch;
-    const result = await requestPainting('sk_test', 'vera', 'a tower', 12, { fetchImpl });
-    expect(result.script.title).toBe('Test tower');
-    expect(result.script.strokes).toHaveLength(3);
+    const result = await requestPainting('sk_test', 'vera', 'a cottage', 12, { fetchImpl });
+    expect(result.script.title).toBe('Cottage under the harvest moon');
+    expect(result.script.strokes).toHaveLength(goodRaw.strokes.length);
     expect(result.usage).toEqual({ promptTokens: 100, completionTokens: 50 });
     expect(result.check).toEqual({ dropped: 0, clamped: 0, truncated: 0 });
+    expect(result.model).toBe(TEXT_MODEL_PRIMARY);
+    expect(result.modelsTried).toEqual([TEXT_MODEL_PRIMARY]);
+    expect(result.repaired).toBe(false);
     const call = (fetchImpl as unknown as ReturnType<typeof vi.fn>).mock.calls[0];
     expect(call[0]).toContain('/v1/chat/completions');
     const body = JSON.parse((call[1] as RequestInit).body as string);
-    expect(body.model).toBe('openai/gpt-5.4-nano');
+    expect(body.model).toBe(TEXT_MODEL_PRIMARY);
     expect(body.response_format).toEqual({ type: 'json_object' });
+    expect(body.messages[0].content).toContain('Cottage under the harvest moon');
     expect((call[1] as RequestInit).headers).toMatchObject({ Authorization: 'Bearer sk_test' });
   });
 
-  it('retries once on an unusable script and then fails cleanly', async () => {
-    const bad = JSON.stringify({ title: 'Nothing', strokes: [] });
-    const fetchImpl = vi.fn(async () => response(bad)) as unknown as typeof fetch;
+  it('sends studio feedback once, then accepts the repaired script on the same model', async () => {
+    const calls: Array<Record<string, unknown>> = [];
+    const fetchImpl = vi.fn(async (_url: unknown, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
+      calls.push(body);
+      return calls.length === 1 ? response(badRaw) : response(goodScript);
+    }) as unknown as typeof fetch;
+    const result = await requestPainting('sk_test', 'vera', 'a cottage', 12, { fetchImpl });
+    expect(calls).toHaveLength(2);
+    expect(calls[0].model).toBe(TEXT_MODEL_PRIMARY);
+    expect(calls[1].model).toBe(TEXT_MODEL_PRIMARY);
+    const messages = calls[1].messages as Array<{ role: string; content: string }>;
+    expect(messages).toHaveLength(4);
+    expect(messages[2].role).toBe('assistant');
+    expect(messages[3].content).toMatch(/studio check rejected/);
+    expect(messages[3].content).toMatch(/too few usable strokes/i);
+    expect(result.repaired).toBe(true);
+    expect(result.modelsTried).toEqual([TEXT_MODEL_PRIMARY]);
+  });
+
+  it('retries once with feedback, then fails cleanly after the fallback', async () => {
+    const fetchImpl = vi.fn(async () => response(badRaw, TEXT_MODEL_PRIMARY)) as unknown as typeof fetch;
     await expect(requestPainting('sk_test', 'vera', 'nothing', 1, { fetchImpl })).rejects.toMatchObject({ code: 'bad_output' });
-    expect((fetchImpl as unknown as ReturnType<typeof vi.fn>).mock.calls).toHaveLength(2);
+    const calls = (fetchImpl as unknown as ReturnType<typeof vi.fn>).mock.calls;
+    expect(calls).toHaveLength(3);
+    const models = calls.map((c) => JSON.parse((c[1] as RequestInit).body as string).model);
+    expect(models).toEqual([TEXT_MODEL_PRIMARY, TEXT_MODEL_PRIMARY, TEXT_MODEL_FALLBACK]);
+  });
+
+  it('falls back to nano when the primary model is unavailable', async () => {
+    const models: string[] = [];
+    const fetchImpl = vi.fn(async (_url: unknown, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body ?? '{}')) as { model: string };
+      models.push(body.model);
+      if (body.model === TEXT_MODEL_PRIMARY) return errorResponse(403, 'model not allowed');
+      return response(goodScript, TEXT_MODEL_FALLBACK);
+    }) as unknown as typeof fetch;
+    const result = await requestPainting('sk_test', 'vera', 'a cottage', 12, { fetchImpl });
+    expect(models).toEqual([TEXT_MODEL_PRIMARY, TEXT_MODEL_FALLBACK]);
+    expect(result.model).toBe(TEXT_MODEL_FALLBACK);
+    expect(result.modelsTried).toEqual([TEXT_MODEL_PRIMARY, TEXT_MODEL_FALLBACK]);
+    expect(result.repaired).toBe(false);
+  });
+
+  it('stops at once on 401 and does not try the fallback', async () => {
+    const fetchImpl = vi.fn(async () => errorResponse(401, 'A valid API key is required')) as unknown as typeof fetch;
+    await expect(requestPainting('sk_test', 'vera', 'x', 1, { fetchImpl })).rejects.toMatchObject({ code: 'unauthorized' });
+    expect((fetchImpl as unknown as ReturnType<typeof vi.fn>).mock.calls).toHaveLength(1);
+  });
+
+  it('accepts fenced JSON wrapped around a valid script', async () => {
+    const fetchImpl = vi.fn(async () => response('```json\n' + goodScript + '\n```')) as unknown as typeof fetch;
+    const result = await requestPainting('sk_test', 'vera', 'a cottage', 12, { fetchImpl });
+    expect(result.script.title).toBe('Cottage under the harvest moon');
+    expect((fetchImpl as unknown as ReturnType<typeof vi.fn>).mock.calls).toHaveLength(1);
   });
 
   it('uses chatJson retry for fenced JSON', async () => {
     const calls: string[] = [];
     const fetchImpl = vi.fn(async () => {
       calls.push('call');
-      return response('```json\n' + goodScript + '\n```');
+      return response('```json\n' + goodScript + '\n```', TEXT_MODEL_FALLBACK);
     }) as unknown as typeof fetch;
     const result = await chatJson({
       token: 'sk_test',
@@ -124,7 +179,7 @@ describe('requestPainting', () => {
       fetchImpl,
       validate: (v) => (v && typeof v === 'object' ? (v as { title: string }) : null),
     });
-    expect(result.data.title).toBe('Test tower');
+    expect(result.data.title).toBe('Cottage under the harvest moon');
     expect(calls).toHaveLength(1);
   });
 
