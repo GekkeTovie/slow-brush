@@ -665,7 +665,25 @@ export default function App({ signInOutcome, signInPending }: AppProps) {
           <a href="https://github.com/pollinations/pollinations/issues/23937" rel="noreferrer">
             #23937
           </a>{' '}
-          · by GekkeTovie · MIT
+          · MIT
+        </p>
+        <p className="credits" data-testid="credits" style={{ display: 'flex', flexWrap: 'wrap', gap: '2px 12px', margin: 0, fontSize: '0.86rem' }}>
+          <a
+            href="https://github.com/GekkeTovie"
+            target="_blank"
+            rel="noopener noreferrer"
+            style={{ display: 'inline-block', padding: '6px 0', textDecoration: 'underline', textUnderlineOffset: '2px' }}
+          >
+            GekkeTovie
+          </a>
+          <a
+            href="https://tovie.it.com"
+            target="_blank"
+            rel="noopener noreferrer"
+            style={{ display: 'inline-block', padding: '6px 0', textDecoration: 'underline', textUnderlineOffset: '2px' }}
+          >
+            tovie.it.com
+          </a>
         </p>
         <p className="small muted">
           No servers, no database, no analytics. Your token stays in this tab; finished paintings stay in this
