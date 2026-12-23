@@ -9,6 +9,7 @@ import { beginSignIn, clearAuth, getAuth, loadDraft, saveDraft, type AuthSession
 import { paintErrorMessage, requestPainting } from './engine/paint';
 import { animationFileName, recordAnimation } from './engine/animate';
 import { buildSequence, describeCurrent, getPainter, PALETTE, PAINTERS, type DrawingScript, type PainterId } from './engine/script';
+import { getBrush } from './engine/brushes';
 import { PROMPT_CARDS } from './data/promptCards';
 import { SPECIMENS, type Specimen } from './data/specimens';
 
@@ -27,6 +28,7 @@ interface Sitting {
   model?: string;
   repaired?: boolean;
   modelsTried?: string[];
+  fallback?: number;
 }
 
 const SPEEDS = [0.5, 1, 2, 4] as const;
@@ -231,6 +233,7 @@ export default function App({ signInOutcome, signInPending }: AppProps) {
             model: result.model,
             repaired: result.repaired,
             modelsTried: result.modelsTried,
+            fallback: result.check.fallback,
           },
           { play: true },
         );
@@ -430,8 +433,9 @@ export default function App({ signInOutcome, signInPending }: AppProps) {
             One brushstroke <em>at a time.</em>
           </h1>
           <p className="lede">
-            Three resident painters share an attic easel. No picture appears in a flash: the model writes a drawing
-            script, and you watch every wash, line and dab land on the canvas by hand.
+            Seven resident painters share an attic easel, from ink wash to medieval illumination, charcoal sketch and
+            thick oil paint. No picture appears in a flash: the model writes a drawing script with a brush for every
+            stroke, and you watch every wash, line and dab land on the canvas by hand.
           </p>
           {notice && (
             <p className={`notice ${notice.kind}`} role="status" data-testid="notice">
@@ -572,13 +576,13 @@ export default function App({ signInOutcome, signInPending }: AppProps) {
                 data-testid="prompt-input"
               />
               <div className="card-chips" role="group" aria-label="Prompt cards">
-                {PROMPT_CARDS.slice(0, 8).map((card) => (
+                {PROMPT_CARDS.map((card) => (
                   <button
                     key={card.id}
                     type="button"
-                    className={`chip ${prompt === card.text ? 'on' : ''}`}
+                    className={`chip ${prompt === card.text ? 'on' : ''}${card.style ? ' style-chip' : ''}`}
                     onClick={() => setPrompt(card.text)}
-                    title={`${card.text} (${card.mood})`}
+                    title={card.style ? `${card.text} (${card.mood}) · try ${card.style}` : `${card.text} (${card.mood})`}
                     data-testid={`prompt-card-${card.id}`}
                   >
                     {card.text}
@@ -606,6 +610,14 @@ export default function App({ signInOutcome, signInPending }: AppProps) {
                       <strong>{painter.name}</strong>
                       <span className="painter-role">{painter.role}</span>
                       <span className="painter-blurb">{painter.blurb}</span>
+                      <span className="painter-brushes" data-testid={`painter-brushes-${painter.id}`}>
+                        <span className="small muted">Brushes: </span>
+                        {painter.brushes.map((id) => (
+                          <span key={id} className="brush-chip" title={getBrush(id).description}>
+                            {getBrush(id).name}
+                          </span>
+                        ))}
+                      </span>
                     </span>
                   </button>
                 ))}
@@ -634,6 +646,7 @@ export default function App({ signInOutcome, signInPending }: AppProps) {
                 dropped={sitting.dropped}
                 clamped={sitting.clamped}
                 truncated={sitting.truncated}
+                fallback={sitting.fallback}
               />
             )}
 
@@ -645,8 +658,8 @@ export default function App({ signInOutcome, signInPending }: AppProps) {
           <div className="section-head">
             <h2 id="specimens-heading">Studio specimens — free, no sign-in</h2>
             <p className="small muted">
-              Hand-written drawing scripts from the three painters. They make zero network calls and let you watch
-              how the studio paints before you let a model take the easel.
+              Hand-written drawing scripts from all seven painters and styles. They make zero network calls and let
+              you watch each brush pack paint before you let a model take the easel.
             </p>
           </div>
           <div className="specimen-grid">
@@ -669,6 +682,7 @@ export default function App({ signInOutcome, signInPending }: AppProps) {
                     </span>
                     <span className="tag">{painter.name}</span>
                   </span>
+                  <span className="specimen-style">{painter.style}</span>
                   <strong className="specimen-title">{specimen.title}</strong>
                   <span className="small muted">{specimen.note}</span>
                   <span className="specimen-play">{active ? 'On the easel now' : 'Watch it paint'}</span>
@@ -684,8 +698,10 @@ export default function App({ signInOutcome, signInPending }: AppProps) {
             <li>
               <strong>The model writes a script.</strong>
               <span>
-                One chat call returns JSON brush commands — washes, lines, curves, polygons, ellipses, hatching, dots
-                and a seal — each with coordinates on a 0–100 sheet.
+                One chat call returns the arguments of the <code>draw_painting</code> tool: JSON brush commands —
+                washes, lines, curves, polygons, ellipses, hatching, dots and a seal — each with coordinates on a
+                0–100 sheet and, for drawn marks, a brush from the painter’s pack with its own taper, pressure, grain,
+                wetness and bristle settings.
               </span>
             </li>
             <li>
@@ -701,7 +717,9 @@ export default function App({ signInOutcome, signInPending }: AppProps) {
               <strong>The easel paints it by hand.</strong>
               <span>
                 A canvas renderer plays the strokes one at a time with eased timing, a visible brush tip, paper grain
-                and a lamp glow. Pause, scrub, speed it up, save the PNG.
+                and a lamp glow. The brush pack turns one ribbon into twelve tools: sumi-e ink, illumination quill,
+                charcoal, impasto oil, watercolour, dry brush, calligraphy nib, chalk, gouache, woodcut, stipple spray
+                and pencil. Pause, scrub, speed it up, save the PNG or the animation.
               </span>
             </li>
           </ol>
@@ -709,12 +727,14 @@ export default function App({ signInOutcome, signInPending }: AppProps) {
             <div>
               <h3>Open for the community</h3>
               <p className="small">
-                The drawing-script schema, the three painter prompts and the prompt-card deck are in the repo under{' '}
+                The drawing-script schema, the brush pack, the <code>draw_painting</code> tool definition, the painter
+                prompts and the prompt-card deck are in the repo under{' '}
                 <code>community/</code>. Add a painter, write a specimen, or bring the script format to your own canvas.
               </p>
             </div>
             <div className="community-files">
               <code>community/drawing-script.md</code>
+              <code>community/paint-tool-schema.json</code>
               <code>community/prompt-cards.json</code>
             </div>
           </div>
