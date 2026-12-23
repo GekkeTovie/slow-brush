@@ -2,22 +2,27 @@
 
 Slow Brush does not ask a model for a picture. It asks for a **drawing script**: a small JSON list of
 brush commands that the studio checks and then paints on a canvas, one stroke at a time. This page is
-the complete format, the rules the validator enforces, and the three resident painters' system prompts.
-Use it, remix it, or bring it to your own canvas.
+the complete format, the brush pack, the rules the validator enforces, and the seven resident
+painters' system prompts. Use it, remix it, or bring it to your own canvas.
 
 ## Format
 
-The model replies with one JSON object:
+The model replies with one JSON object — the arguments of the `draw_painting` tool published in
+[`paint-tool-schema.json`](paint-tool-schema.json):
 
 ```json
 {
   "title": "Lighthouse in fog",
-  "strokes": [ { "kind": "wash", "color": "ink", "x": 0, "y": 0, "w": 100, "h": 40, "opacity": 0.2 } ]
+  "strokes": [
+    { "kind": "wash", "color": "ink", "x": 0, "y": 0, "w": 100, "h": 40, "opacity": 0.2 },
+    { "kind": "curve", "color": "ink", "points": [[44, 40], [47, 52], [46, 80]], "width": 1.5, "brush": "ink", "taper": 0.3, "wetness": 0.7 }
+  ]
 }
 ```
 
 Coordinates are `0..100` on a square sheet: x to the right, y down (`(0,0)` top-left, `(100,100)`
-bottom-right). Every stroke has `kind` and `color`.
+bottom-right). Every stroke has `kind` and `color`; every `line`, `curve` and `hatch` stroke may also
+name a `brush` from the painter's brush pack and set its brush parameters.
 
 | `kind` | Fields | What it paints |
 | --- | --- | --- |
@@ -32,11 +37,62 @@ bottom-right). Every stroke has `kind` and `color`.
 
 The `width` field is 0.3–6 on every stroke that takes one.
 
+## Brush pack (`src/engine/brushes.ts`)
+
+Twelve brushes, each a recipe on top of one tapered ribbon. A stroke's brush fields may sit at the top
+level of the stroke or inside a `params` object.
+
+| Brush id | Name | What it is for / when to choose it | Parameters that matter |
+| --- | --- | --- | --- |
+| `ink` | Sumi-e ink brush | Bold expressive contours, branches, roofs, waves; Japanese ink wash and any confident line | taper, pressure, wetness, opacity, grain, ragged |
+| `quill` | Illumination quill | Fine dark outlines, vines, faces, folds and small detail in medieval manuscript work | taper, pressure, opacity, ragged |
+| `charcoal` | Vine charcoal | Rough dry contours, dark accents and smudged shadows in charcoal sketches | taper, pressure, grain, opacity, ragged, wetness |
+| `impasto` | Impasto oil brush | Thick textured strokes with visible bristles: sky, cloth, fruit, boats | taper, pressure, bristles, ragged, opacity, grain |
+| `watercolour` | Watercolour round | Soft wet shapes, petals, leaves, hills and washes of colour | opacity, wetness, taper, ragged |
+| `drybrush` | Dry flat brush | Scumbled texture, dry grass, rough walls, wood, spray and distance | bristles, grain, opacity, ragged, taper, pressure |
+| `nib` | Calligraphy nib | Broad-thin strokes, reeds, stems, decorative strokes and strong graphic marks | pressure, opacity, ragged |
+| `chalk` | Soft chalk | Highlights, light planes, soft accent strokes on charcoal paper | grain, opacity, pressure, taper, ragged |
+| `gouache` | Flat gouache | Poster shapes, flat fills, bodies, banners and clear silhouettes | taper, pressure, opacity, ragged, grain |
+| `woodcut` | Woodcut gouge | Hard carved outlines, fur, wave ridges, hatch accents in woodcut or linocut work | ragged, pressure, grain, opacity, taper |
+| `stipple` | Stipple spray | Stars, dust, foam, gold dust, texture speckle and soft shadow dots | grain, opacity, pressure, taper |
+| `pencil` | Graphite pencil | Light sketch lines, construction marks, hatching and soft grey detail | grain, opacity, taper, pressure, ragged |
+
+Brush parameters (all optional, defaults come from the brush):
+
+| Field | Range | Meaning |
+| --- | --- | --- |
+| `taper` | 0.05–1 | Share of the full width left at the tips; low = sharp tips |
+| `pressure` | 0.3–2 | Pressure curve; high = narrow tips and a full belly, low = even width |
+| `grain` | 0–1 | Texture grain: tooth, flecks and dry breaks |
+| `opacity` | 0.15–1 | Paint opacity for the stroke (a `wash` keeps its own `opacity` 0.05–0.7) |
+| `wetness` | 0–1 | Bleed, halo and soft edges |
+| `bristles` | 0–24, whole number | Streaks for impasto, dry brush, chalk and pencil |
+| `ragged` | 0–1 | How uneven the two edges of the ribbon are |
+
+A brush selection only affects `line`, `curve` and `hatch` strokes; `wash`, filled shapes, `dot` and
+`seal` keep their own look. A brush name that is unknown, or a real brush that is not in the painter's
+pack, falls back to the painter's own brush and is counted as `fallback`; the sitting still finishes.
+
+## Styles and brush packs
+
+| Painter id | Style | Colours | Brushes (default first) | Paper | Budget |
+| --- | --- | --- | --- | --- | --- |
+| `vera` | Ink & wash | ink, vermilion | ink, drybrush, stipple, watercolour | `#ece3cf` | 64 |
+| `pip` | Poster gouache | ink, tomato, teal, mustard, navy | gouache, nib, chalk, drybrush | `#f1e8d4` | 64 |
+| `moss` | Watercolour | ink, sage, clay, sky, plum | watercolour, drybrush, stipple, pencil | `#f0ead9` | 96 |
+| `hana` | Japanese ink wash (sumi-e) | ink, vermilion, gold | ink, nib, drybrush, stipple | `#f2ead8` | 56 |
+| `aldric` | Medieval manuscript illumination | ink, vermilion, ultramarine, gold, verdigris | quill, gouache, ink, stipple, nib | `#efe2c4` | 80 |
+| `cinder` | Charcoal sketch | ink, umber, ochre, crimson | charcoal, chalk, pencil, drybrush | `#e3dccb` | 72 |
+| `otto` | Oil painting | ink, umber, ochre, ultramarine, crimson, gold | impasto, drybrush, gouache, nib, ink | `#e6d6b8` | 64 |
+
 ## What the validator does (`src/engine/script.ts`)
 
 - Unknown `kind` → the stroke is dropped.
 - A `color` that is not in the painter's own list → the stroke is dropped.
 - Any coordinate, size, width, opacity, angle or gap outside its range → clamped back into range.
+- Unknown or off-style `brush` → falls back to the painter's default brush and counts in `fallback`.
+- Brush parameters outside their range → clamped back into range and counted; a wash's own `opacity`
+  is never treated as brush opacity.
 - `polygon` is capped at 14 points, `curve` at 8.
 - A script is capped at **160 strokes**; extra strokes are removed and reported.
 - Fewer than **3 usable strokes** left → the script is rejected and the model is asked once more.
@@ -49,8 +105,8 @@ A drawable script is not yet a good painting. After validation, the studio audit
 against the composition rules and sends concrete issues back to the model for one repair round
 before giving up or falling back to the next model. It rejects:
 
-- more than **64 strokes** for Vera or Pip, or **96** for Moss (hard validator cap stays 160), or
-  fewer than **12 strokes**;
+- more than the painter's stroke budget (Vera 64, Pip 64, Moss 96, Hana 56, Aldric 80, Cinder 72,
+  Otto 64; hard validator cap stays 160), or fewer than **12 strokes**;
 - fewer than **3 washes**, no broad sky wash (wide wash starting at `y ≤ 25`), no ground wash
   (wide wash starting at `y ≥ 45`, area ≥ 600) or broad ground hatch (`y ≥ 55`, `h ≥ 6`), or a first
   stroke that is not a wash;
@@ -67,20 +123,24 @@ before giving up or falling back to the next model. It rejects:
 
 ## Fixed studio palette
 
-| Name | Hex | Vera Vellum | Pip Poster | Moss |
-| --- | --- | --- | --- | --- |
-| `ink` | `#1d1a17` | yes | yes | yes |
-| `vermilion` | `#b23a2a` | yes | | |
-| `tomato` | `#e2532f` | | yes | |
-| `teal` | `#1f7a7a` | | yes | |
-| `mustard` | `#e0a92f` | | yes | |
-| `navy` | `#24324d` | | yes | |
-| `sage` | `#7d9a6b` | | | yes |
-| `clay` | `#c07a56` | | | yes |
-| `sky` | `#9db8b0` | | | yes |
-| `plum` | `#7a4f6a` | | | yes |
-
-Paper colours: Vera `#ece3cf`, Pip `#f1e8d4`, Moss `#f0ead9`.
+| Name | Hex | Vera | Pip | Moss | Hana | Aldric | Cinder | Otto |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `ink` | `#1d1a17` | yes | yes | yes | yes | yes | yes | yes |
+| `vermilion` | `#b23a2a` | yes | | | yes | yes | | |
+| `tomato` | `#e2532f` | | yes | | | | | |
+| `teal` | `#1f7a7a` | | yes | | | | | |
+| `mustard` | `#e0a92f` | | yes | | | | | |
+| `navy` | `#24324d` | | yes | | | | | |
+| `sage` | `#7d9a6b` | | | yes | | | | |
+| `clay` | `#c07a56` | | | yes | | | | |
+| `sky` | `#9db8b0` | | | yes | | | | |
+| `plum` | `#7a4f6a` | | | yes | | | | |
+| `gold` | `#c99a2e` | | | | yes | yes | | yes |
+| `ultramarine` | `#274690` | | | | | yes | | yes |
+| `crimson` | `#8e2a2a` | | | | | | yes | yes |
+| `umber` | `#5a3b26` | | | | | | yes | yes |
+| `ochre` | `#c08a3e` | | | | | | yes | yes |
+| `verdigris` | `#3d8a7a` | | | | | yes | | |
 
 ## Timing
 
@@ -91,11 +151,12 @@ the same timeline.
 
 The renderer adds small hand-made touches without changing the script: `line` and `curve` strokes are
 filled as tapered brush ribbons (pressed-down middle, lifted ends) with a faint low-frequency tremor
-whose amplitude stays under 0.3 units and whose endpoints stay pinned; `wash` strokes are
-multiply-blended soft blobs with a feathered bleed and a tighter pigment body; `hatch` lines sit at
-82 % opacity. The same script and seed always give the same picture.
+whose amplitude stays under 0.3 units and whose endpoints stay pinned, then passed to the brush recipe
+named on the stroke; `wash` strokes are multiply-blended soft blobs with a feathered bleed and a
+tighter pigment body; `hatch` lines sit at 82 % opacity. The same script and seed always give the same
+picture.
 
-## The three painter prompts
+## The seven painter prompts
 
 The full shared guide is generated by `schemaGuide()` in `src/data/painters.ts` (the source of truth,
 with the painter stroke budget filled in per painter). It keeps the format above and adds the hard
@@ -114,8 +175,13 @@ composition rules:
 6. Colour balance: ink for lines and accents; accent colours for one focal point plus 2..5 small
    repeats. Never make the whole picture one dark colour.
 7. Fixed order: washes → big masses → contours → details → dots → seal last.
-8. Stroke budget: at most 64 (Vera, Pip) or 96 (Moss); aim for 32..budget.
+8. Stroke budget: at most 64 (Vera, Pip, Otto), 56 (Hana), 72 (Cinder), 80 (Aldric) or 96 (Moss);
+   aim for 32..budget.
 9. Readable silhouettes with space between groups; no text except the seal label.
+
+The schema guide also carries the **BRUSH PACK** section: one line per brush (what it is for, when to
+choose it, which parameters it accepts), the parameter ranges, the rule to use only brushes from the
+style's own pack and the rule to match the brush to the job and vary width, taper and pressure.
 
 Each painter prompt ends with one worked **few-shot example** from `src/data/painterExamples.ts`:
 
@@ -123,6 +189,10 @@ Each painter prompt ends with one worked **few-shot example** from `src/data/pai
   shining over the whole view" — 59 strokes, the composition from the quest feedback.
 - **Pip:** "a small ferry crossing the harbour under a big moon" — 46 strokes.
 - **Moss:** "an old pear tree beside a garden wall in late afternoon" — 58 strokes.
+- **Hana:** "a red-crowned crane in morning mist" — 35 strokes, brushes ink, nib, drybrush, stipple.
+- **Aldric:** "a hare in a walled garden under a gold sky" — 56 strokes, brushes quill, gouache, stipple, nib.
+- **Cinder:** "an old fishing boat on a winter shore" — 49 strokes, brushes charcoal, drybrush, pencil, chalk.
+- **Otto:** "a fishing harbour at dusk" — 51 strokes, brushes impasto, drybrush, nib.
 
 The unit tests run every example through the same validator and studio audit as live scripts.
 
@@ -140,12 +210,41 @@ wash first, then the moon (mustard wash halo + ellipse + dots), then coloured sh
 mustard), windows, lights, rails and outlines, dots for lamps and stars, and the `PP` seal. Keeps dark
 navy or ink fills small. Typical sitting: 32 to 64 strokes.
 
-### Moss — botanical watercolour (`moss`, colours `ink`, `sage`, `clay`, `sky`, `plum`)
+### Moss — watercolour (`moss`, colours `ink`, `sage`, `clay`, `sky`, `plum`)
 
 Gardens, windowsills, fruit, leaves, trees and weather. Layered translucent washes for sky, ground,
 wall or window light; ellipses and curves for organic forms; many dots of varying radius as petals,
-seeds and dew; the `M` seal. Never fills a large shape solid with ink. Typical sitting: 40 to 96
+seeds and dew; the `M` seal. Uses `watercolour` for soft stems, petals and foliage, `drybrush` for
+grass and twigs, `stipple` for pollen and seed heads, `pencil` for light stems. Never fills a large
+shape solid with ink. Typical sitting: 40 to 96 strokes.
+
+### Hana Sumi — Japanese ink wash, sumi-e (`hana`, colours `ink`, `vermilion`, `gold`)
+
+Loaded ink brush on rice paper: generous washes as mist and water, a few bold ink strokes for pines,
+reeds, roofs, waves and the subject, `nib` for stems and calligraphic marks, `drybrush` for rock and
+mist edges, `stipple` for spray and gold dust. One `vermilion` sun or accent, `gold` flecks, empty
+paper as breathing space, the `HS` seal. Typical sitting: 24 to 56 strokes.
+
+### Brother Aldric — medieval manuscript illumination (`aldric`, colours `ink`, `vermilion`, `ultramarine`, `gold`, `verdigris`)
+
+Flat jewel-bright pictures with a fine dark `quill` outline, solid vermilion, ultramarine and
+verdigris fills, `gouache` bands and banners, and gold leaf with `gold` fills and `stipple` stars.
+Ink only for short contours and accents, never big fills. The `BA` seal. Typical sitting: 36 to 80
 strokes.
+
+### Cinder — charcoal sketch (`cinder`, colours `ink`, `umber`, `ochre`, `crimson`)
+
+Fast tonal sketches on toothed paper: umber and ink washes as tonal masses, `charcoal` for rough
+contours and dark accents, `drybrush` for weather and moor grass, `pencil` for light rigging and
+construction, `chalk` in ochre for the one warm highlight, crimson for one focal accent and the `CS`
+seal. Typical sitting: 28 to 72 strokes.
+
+### Otto Impasto — oil painting (`otto`, colours `ink`, `umber`, `ochre`, `ultramarine`, `crimson`, `gold`)
+
+Loaded `impasto` strokes with visible bristles for sky, clouds, water and cloth; `gouache` and
+`impasto` over filled shapes so forms stay painterly; `drybrush` for sparkle and rough texture;
+`nib` and `ink` only for thin dark accents like masts and rails. Thick, warm, full of light; the `OI`
+seal. Typical sitting: 32 to 64 strokes.
 
 ## User message
 
@@ -166,10 +265,24 @@ candidate models with the cottage prompt and writes `docs/model-probe.json`.
 
 ## Add your own painter
 
-1. Add an entry to `PAINTERS` in `src/engine/script.ts` with a new id, name, colour list, paper
-   colour and accent colour.
+1. Add an entry to `PAINTERS` in `src/engine/script.ts` with a new id, name, role, style, blurb,
+   allowed colours, paper colour, accent colour and its brush list (`brushes`, `defaultBrush`).
 2. Add its style paragraph to `PAINTER_STYLE` in `src/data/painters.ts`, a stroke budget to
    `PAINTER_STROKE_LIMIT` in `src/engine/audit.ts`, and a worked example to
    `src/data/painterExamples.ts` (the tests check that it passes validation and the audit).
 3. Optionally add a hand-written specimen to `src/data/specimens.ts` so visitors can watch it for free.
-4. Run `npm run typecheck && npm test && npm run build`.
+4. To add a brush, add a recipe to `BRUSHES` and `drawBrushStroke` in `src/engine/brushes.ts`; the tool
+   schema, prompt guide and tests pick it up from `BRUSH_IDS`.
+5. Run `npm run typecheck && npm test && npm run build`.
+
+## Model guidance and repair
+
+- The system prompt is built by `painterSystemPrompt()` in `src/data/painters.ts`: persona, style and
+  brush list, the schema guide with the BRUSH PACK section, and one worked example.
+- The reply is checked as the arguments of the `draw_painting` tool (`src/engine/toolSchema.ts`):
+  shape, kinds, painter colours, coordinates, brush names and brush parameters.
+- Unknown or off-style brushes fall back to the style brush; out-of-range numbers clamp. Both are
+  counted and shown in the stroke panel.
+- A not-JSON reply, fewer than 3 usable strokes or an audit failure goes back to the same model once
+  with the concrete issues (`buildFeedbackMessages`); if that still fails, or the primary model is
+  unavailable, the fallback model gets one try.
