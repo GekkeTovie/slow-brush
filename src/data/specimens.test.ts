@@ -5,6 +5,7 @@ import { buildScriptMessages, PAINTER_IDS, painterSystemPrompt } from './painter
 import { PAINTER_EXAMPLES } from './painterExamples';
 import { PROMPT_CARDS } from './promptCards';
 import { SPECIMENS } from './specimens';
+import { getPainter } from '../engine/script';
 import { requestPainting, paintErrorMessage } from '../engine/paint';
 import { PollinationsError } from '../engine/api';
 import { TEXT_MODEL_FALLBACK, TEXT_MODEL_PRIMARY } from '../engine/models';
@@ -52,7 +53,7 @@ describe('prompt cards', () => {
 
 describe('studio specimens', () => {
   it('are valid scripts for their painter', () => {
-    expect(SPECIMENS.length).toBe(3);
+    expect(SPECIMENS.length).toBe(7);
     for (const specimen of SPECIMENS) {
       expect(specimen.script.strokes.length).toBeGreaterThanOrEqual(15);
       expect(specimen.script.strokes.length).toBeLessThanOrEqual(160);
@@ -67,6 +68,21 @@ describe('studio specimens', () => {
   it('notes report the real stroke count', () => {
     for (const specimen of SPECIMENS) {
       expect(specimen.note).toContain(`${specimen.script.strokes.length} strokes`);
+      expect(specimen.note).toContain(getPainter(specimen.painter).style);
+    }
+  });
+
+  it('covers every style, including sumi-e, illumination, charcoal and oil', () => {
+    const idOf = (painter: string) => SPECIMENS.find((s) => s.painter === painter)?.id;
+    expect(idOf('hana')).toBe('hana-crane');
+    expect(idOf('aldric')).toBe('aldric-hare');
+    expect(idOf('cinder')).toBe('cinder-boat');
+    expect(idOf('otto')).toBe('otto-harbour');
+    // Each new specimen really uses several brushes from its own pack.
+    for (const id of ['hana-crane', 'aldric-hare', 'cinder-boat', 'otto-harbour']) {
+      const specimen = SPECIMENS.find((s) => s.id === id)!;
+      const used = new Set(specimen.script.strokes.map((s) => s.brush).filter(Boolean));
+      expect(used.size, id).toBeGreaterThanOrEqual(3);
     }
   });
 });
@@ -97,7 +113,7 @@ describe('requestPainting', () => {
     expect(result.script.title).toBe('Cottage under the harvest moon');
     expect(result.script.strokes).toHaveLength(goodRaw.strokes.length);
     expect(result.usage).toEqual({ promptTokens: 100, completionTokens: 50 });
-    expect(result.check).toEqual({ dropped: 0, clamped: 0, truncated: 0 });
+    expect(result.check).toEqual({ dropped: 0, clamped: 0, truncated: 0, fallback: 0 });
     expect(result.model).toBe(TEXT_MODEL_PRIMARY);
     expect(result.modelsTried).toEqual([TEXT_MODEL_PRIMARY]);
     expect(result.repaired).toBe(false);
