@@ -28,7 +28,8 @@ repaint with a new seed and save the picture.
   a paper grain, a lamp glow and a vignette. Contour lines and curves are painted as tapered brush
   ribbons with a faint hand tremor, washes are multiply-blended soft blobs with a feathered bleed
   and a tighter pigment body, and hatching sits softly on the paper. Pause, scrub the timeline,
-  switch speed (0.5×, 1×, 2×, 4×), repaint with a new seed, save a PNG or copy a share line.
+  switch speed (0.5×, 1×, 2×, 4×), repaint with a new seed, save a PNG, save the whole sitting as a short
+  animation or copy a share line.
 - **See how the model drew this.** A panel counts the validated script by stroke kind (lines, curves,
   washes, dabs, the seal) and reports any strokes the studio dropped or clamped.
 - **Keep a studio wall.** Your last six live paintings hang as thumbnails, stored in `localStorage` as
@@ -36,6 +37,27 @@ repaint with a new seed and save the picture.
 - **Read the rules of the studio.** Unknown commands and colours outside a painter's palette are
   dropped; coordinates are clamped to the sheet; the script is capped at 160 strokes, and a
   composition audit rejects known faults before a script is painted.
+
+## Animation export
+
+**Save animation** sits next to **Save PNG** and records the whole sitting from empty paper to the seal
+as a short silent video that is easy to drop in a chat. The export shows only the canvas: the paper
+grain, the lamp glow, the vignette and the brush tip, stroke by stroke, with no buttons or cursor.
+
+- **Format:** WebM (VP9, VP8 as fallback) recorded in the browser with `MediaRecorder` and
+  `canvas.captureStream`, with MP4 (H.264) as the fallback for browsers that record MP4 but not WebM
+  (Safari). No server, no library, no upload.
+- **Why not GIF, APNG or animated WebP:** browsers cannot encode animated WebP from a canvas; GIF and
+  APNG would need a hand-written encoder, and a 256-colour GIF turns the soft washes and paper grain
+  into banding and grows far past a few MB. WebM keeps the grain and stays small.
+- **Pace:** 720×720 at 24 fps and a fixed 2× timeline speed, independent of the studio speed and pause
+  buttons. The finished painting rests for about 0.7 s at the end. Very long scripts are sped up to
+  fit 15 s of painting.
+- **Size:** about 0.2–0.5 MB for a specimen (a 24-stroke sitting came out at 191 kB, a 41-stroke
+  sitting at 460 kB), well under a few MB.
+- **Feedback:** the button shows `Recording… 42%` and a progress bar while it runs and is disabled so
+  a second click cannot start another recording. A 720×720 24 fps recording takes about as long as the
+  animation (4–8 s for a normal sitting).
 
 ## The cast
 
@@ -204,7 +226,7 @@ npx vite build --config scripts/vite.gallery.config.ts   # -> ../tools/gallery-d
 
 ## Tests
 
-`npm test` runs 69 unit tests in five files, plus one live probe test that is skipped unless
+`npm test` runs 78 unit tests in six files, plus one live probe test that is skipped unless
 `PROBE_MODELS=1`:
 
 - `src/engine/script.test.ts` — stroke validation: clamps, unknown kinds, palette and painter colour
@@ -213,6 +235,10 @@ npx vite build --config scripts/vite.gallery.config.ts   # -> ../tools/gallery-d
 - `src/engine/audit.test.ts` — studio audit: every few-shot example and every specimen passes; no
   washes, missing/misplaced seal, solid ink blob, stroke budget, heavy outlines, one-colour scripts,
   tiny/edge subjects, dropped/clamped meta and missing ground are rejected with readable issues.
+- `src/engine/animate.test.ts` — animation frame plan: fixed fps and speed, monotonic timeline,
+  last frame at the seal, hold frames, cap for very long scripts, minimum length, empty timeline,
+  every specimen planned at a pleasant length; MIME choice (WebM VP9 → VP8 → MP4), extensions and
+  file names.
 - `src/engine/render.test.ts` — coordinate mapping, Catmull-Rom curve sampling, length-based polyline
   truncation, hatch line spacing and rotation, brush tip travel for every stroke kind, deterministic
   hand wobble with pinned endpoints, brush pressure taper, ribbon outline geometry.
@@ -223,11 +249,13 @@ npx vite build --config scripts/vite.gallery.config.ts   # -> ../tools/gallery-d
   model request, feedback repair round, fallback to nano, immediate stop on 401, fenced JSON, error copy.
 - `src/engine/probe.test.ts` — skipped by default; live model comparison against the cottage prompt.
 
-The browser smoke test (`e2e/smoke.mjs`, 43 checks) covers:
+The browser smoke test (`e2e/smoke.mjs`, 51 checks) covers:
 
 1. Signed-out desktop: the Vera specimen paints itself to the end, the canvas holds real paint
    (1024×1024, many colour buckets, ink and warm samples), the stroke panel lists 24 strokes by kind,
-   the wall is empty, zero console errors.
+   the wall is empty, zero console errors. **Save animation** shows a progress bar, disables itself
+   while recording, downloads `slow-brush-<title>.webm` with EBML magic bytes `1a 45 df a3` and a
+   reasonable size, then enables itself again and confirms the save.
 2. Sign-in gate and OAuth URL: pressing Paint signed-out opens the gate with the Pollinations Pay
    explanation and makes no request; the sign-in button lands on `enter.pollinations.ai/authorize`
    with code + PKCE S256, `scope=profile usage`, `models=text`, `budget=3`, `expiry=7`, a state token,
@@ -239,7 +267,8 @@ The browser smoke test (`e2e/smoke.mjs`, 43 checks) covers:
    wall; scrubbing the timeline pauses, resuming finishes without duplicating the wall entry; zero
    console errors.
 4. Mobile 390×844: the Moss specimen paints 41 strokes to the end, no horizontal overflow, every
-   button is at least 32 px high, the canvas holds real paint, zero console errors.
+   button (including **Save animation**) is at least 32 px high, the canvas holds real paint,
+   **Save animation** downloads a valid WebM, zero console errors.
 5. An anonymous probe records today's answer from the free endpoint (401).
 
 Screenshots in `docs/screenshots/`: `desktop.jpg`, `desktop-live.jpg` (stubbed live sitting),
@@ -251,8 +280,9 @@ feedback).
 
 Checked in this workspace on 2026-12-23:
 
-- `npm run typecheck`, `npm test` (69/69, live probe skipped), `npm run build` and the browser smoke
-  test (43/43) pass.
+- `npm run typecheck`, `npm test` (78/78, live probe skipped), `npm run build` and the browser smoke
+  test (51/51) pass. The downloaded WebM was opened in Chromium: 720×720, about 4 s, with the frame
+  filling up over time (few dark samples early, many at the end).
 - The renderer, validator, studio audit, feedback-repair and fallback flow, timeline, studio wall,
   prompt cards and OAuth URL were exercised in real Chromium desktop and mobile viewports with zero
   console errors. The renderer was also run over the three specimens and three few-shot examples in
@@ -284,6 +314,7 @@ src/
   engine/audit.ts          studio audit: stroke budgets and composition rules, feedback issues
   engine/models.ts         primary and fallback text model names
   engine/render.ts         palette, tapered brush ribbons, washes, hatching, brush tip, renderer
+  engine/animate.ts        animation export: frame plan, WebM/MP4 recording from an off-screen canvas
   engine/paint.ts          requestPainting: model chain, studio feedback round, fallback
   engine/gallery.ts        studio wall storage
   engine/probe.test.ts     opt-in live model probe (PROBE_MODELS=1)
