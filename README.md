@@ -25,14 +25,17 @@ repaint with a new seed and save the picture.
 - **Give a painter a subject.** Type your own or pick one of the studio's prompt cards. Choose Vera
   Vellum, Pip Poster or Moss and press **Paint**. One text-model call returns the script.
 - **Watch it paint by hand.** Every stroke is drawn in order with eased timing, a visible brush tip,
-  a paper grain, a lamp glow and a vignette. Pause, scrub the timeline, switch speed (0.5×, 1×, 2×,
-  4×), repaint with a new seed, save a PNG or copy a share line.
+  a paper grain, a lamp glow and a vignette. Contour lines and curves are painted as tapered brush
+  ribbons with a faint hand tremor, washes are multiply-blended soft blobs with a feathered bleed
+  and a tighter pigment body, and hatching sits softly on the paper. Pause, scrub the timeline,
+  switch speed (0.5×, 1×, 2×, 4×), repaint with a new seed, save a PNG or copy a share line.
 - **See how the model drew this.** A panel counts the validated script by stroke kind (lines, curves,
   washes, dabs, the seal) and reports any strokes the studio dropped or clamped.
 - **Keep a studio wall.** Your last six live paintings hang as thumbnails, stored in `localStorage` as
   their drawing scripts so the studio can paint them again when you click one.
 - **Read the rules of the studio.** Unknown commands and colours outside a painter's palette are
-  dropped; coordinates are clamped to the sheet; the script is capped at 160 strokes.
+  dropped; coordinates are clamped to the sheet; the script is capped at 160 strokes, and a
+  composition audit rejects known faults before a script is painted.
 
 ## The cast
 
@@ -55,23 +58,73 @@ our own. The browser talks directly to three Pollinations surfaces:
 | Sign in / pay | `https://enter.pollinations.ai/authorize`, `/api/oauth/token`, `/api/oauth/userinfo` | OAuth 2.0 authorization code with PKCE (`S256`). |
 | Drawing scripts | `POST https://gen.pollinations.ai/v1/chat/completions` | OpenAI-compatible chat completions with `response_format: { "type": "json_object" }`. |
 
-Model: **`openai/gpt-5.4-nano`** — the default Quest-credit text model (`paid_only: false` on the live
-list, checked 2026-12-23). It is text-and-image in, text out; every sitting uses one call with
-`max_tokens: 4200` and `reasoning_effort: "minimal"`. A bad reply (not JSON, or fewer than three usable
-strokes) is retried once; after that the sitting fails with a calm message.
+Model chain (checked against `GET https://gen.pollinations.ai/models` on **2026-12-23**):
+
+| Role | Model | Why |
+| --- | --- | --- |
+| Primary | **`openai/gpt-6.2-sol`** | Stronger model than nano for composition and instruction-following, `paid_only: false`, supports `response_format` and `reasoning_effort`, 99.93 % success over 1,497 requests. |
+| Fallback | **`openai/gpt-5.4-nano`** | The previous cheap model. Used once when the primary is unavailable (402/403/404/429/5xx, timeout) or still fails the studio check. |
+| Other free candidates | `openai/gpt-6.3-astra`, `moonshotai/kimi-k3.1-pro`, `deepseek/deepseek-v4.1-flash-1017`, `mistralai/mistral-large-4` | All `paid_only: false`; measured with `src/engine/probe.test.ts` (see below). |
+
+Every sitting uses one chat call with `max_tokens: 5200` and `reasoning_effort: "minimal"`. The studio
+checks the reply (see [Quality gate](#quality-gate)). If the JSON or the composition audit fails, the
+concrete issues are sent back to the same model once; if that still fails, or the primary model is
+unavailable, the fallback model gets one try. A 401 stops at once (trying another model cannot fix an
+ended session).
 
 List prices from `GET https://gen.pollinations.ai/models` on **2026-12-23**:
 
-| | Price per 1M tokens | Price per token |
-| --- | --- | --- |
-| Prompt (text) | $0.15 | $0.00000015 |
-| Cached prompt | $0.015 | $0.000000015 |
-| Completion | $0.9375 | $0.0000009375 |
+| Model | Prompt / 1M | Cached prompt / 1M | Completion / 1M |
+| --- | --- | --- | --- |
+| `openai/gpt-6.2-sol` | $1.50 | $0.075 | $7.50 |
+| `openai/gpt-5.4-nano` (fallback) | $0.15 | $0.015 | $0.9375 |
 
-A typical script is roughly 500 prompt tokens (system prompt, schema guide and the prompt) and about
-1,000–2,000 completion tokens of JSON, so **one sitting costs about $0.001–$0.002** at list prices.
-No image model is called. **A live signed-in sitting and a live payment have not been measured yet** —
-see [Development status](#development-status).
+A typical script is about 2,500–4,000 prompt tokens (style, schema guide, worked example and prompt)
+and about 1,500–2,500 completion tokens of JSON, so **one sitting costs roughly $0.01–$0.03** on the
+primary model at list prices (a repaired sitting uses two calls). No image model is called. **A live
+signed-in sitting and a live payment have not been measured yet** — see
+[Development status](#development-status).
+
+### Quality gate
+
+After the schema validator (`src/engine/script.ts` → `validateScript`) the studio runs
+`auditScript` (`src/engine/audit.ts`). A script with issues is not painted; the issues go back to the model as targeted
+feedback. The audit rejects:
+
+- more than the painter's stroke budget (Vera 64, Pip 64, Moss 96) or fewer than 12 strokes;
+- fewer than 3 washes, no broad sky wash, no ground wash or broad ground hatch, or a first stroke
+  that is not a wash;
+- a missing seal, more than one seal, or a seal that is not the last stroke;
+- a solid ink-filled shape over 3.5 % of the sheet (or over 10 % in total) — the "black blob" failure;
+- 4 or more very thick outlines (width 3.2+) making up 20 % of all outlines;
+- only one colour, or fewer than 3 accent-colour strokes;
+- a subject smaller than 25 × 20 units or pinned to the edge;
+- strokes dropped for a bad kind/colour, two or more clamped values, or truncated strokes.
+
+The studio stroke budgets live in `src/engine/audit.ts` (`PAINTER_STROKE_LIMIT`). The painter prompts
+in `src/data/painters.ts` carry the hard composition rules: horizon and ground
+wash first, one main subject at about a third of the sheet, moons built from layered washes plus a
+crisp accent, tree crowns from 5–12 overlapping ellipse/curve clusters around a trunk, buildings as
+contour + wash + accents (never solid ink fills), fixed order washes → masses → contours → details →
+seal, and a stroke budget. Each painter also gets one worked few-shot script from
+`src/data/painterExamples.ts` (checked by the same validator and audit in the tests).
+
+### Model probe and the anonymous 401
+
+`src/engine/probe.test.ts` sends the same prompt (Merlijn's cottage prompt) to the six candidate
+models for a fixed number of repetitions and writes `docs/model-probe.json` (status, latency, JSON
+validity, audit issues, stroke count). Run it with a Pollinations key:
+
+```bash
+POLLINATIONS_API_KEY=… PROBE_MODELS=1 npx vitest run src/engine/probe.test.ts
+```
+
+Without a key, every candidate returns **HTTP 401** (`A valid API key is required` from
+`gen.pollinations.ai/v1/chat/completions`; the app maps that to "Your Pollinations session has ended").
+The run from this workspace is saved in `docs/model-probe.json`: all six candidates returned 401, so
+the live output quality of the candidates is **not yet measured** here. The model choice above is
+based on the live model list (strength, `paid_only: false`, JSON/response-format support, health),
+not on a measured side-by-side script comparison.
 
 ### Sign-in and payment
 
@@ -106,6 +159,8 @@ Everything that makes a painter is plain text in this repo:
   open to remix and make no network calls.
 
 If you add a painter, a prompt card or a specimen, open a PR or fork the format for your own canvas.
+The three few-shot example scripts live in `src/data/painterExamples.ts` and are rendered by the
+build-only gallery in `scripts/render-gallery.ts`.
 
 ## Run locally
 
@@ -139,20 +194,34 @@ NODE_PATH=/tmp/pw/node_modules \
 node e2e/smoke.mjs
 ```
 
+The render gallery (`scripts/render-gallery.ts`) paints the three specimens and the three few-shot
+examples with the real renderer at their final frame:
+
+```bash
+npx vite build --config scripts/vite.gallery.config.ts   # -> ../tools/gallery-dist
+# serve that folder and screenshot each canvas; previews are in docs/screenshots/examples/
+```
+
 ## Tests
 
-`npm test` runs 48 unit tests in four files:
+`npm test` runs 69 unit tests in five files, plus one live probe test that is skipped unless
+`PROBE_MODELS=1`:
 
 - `src/engine/script.test.ts` — stroke validation: clamps, unknown kinds, palette and painter colour
   rules, point caps, seal labels, 3-stroke minimum, 160-stroke cap, fenced JSON parsing; timeline
   determinism (same script + seed → same fingerprint), ordering, `progressAt`, easing, stroke counts.
+- `src/engine/audit.test.ts` — studio audit: every few-shot example and every specimen passes; no
+  washes, missing/misplaced seal, solid ink blob, stroke budget, heavy outlines, one-colour scripts,
+  tiny/edge subjects, dropped/clamped meta and missing ground are rejected with readable issues.
 - `src/engine/render.test.ts` — coordinate mapping, Catmull-Rom curve sampling, length-based polyline
-  truncation, hatch line spacing and rotation, brush tip travel for every stroke kind.
+  truncation, hatch line spacing and rotation, brush tip travel for every stroke kind, deterministic
+  hand wobble with pinned endpoints, brush pressure taper, ribbon outline geometry.
 - `src/engine/gallery.test.ts` — studio wall round-trip, newest first, six-entry cap, de-duplication,
   corrupt storage and blocked storage handling.
-- `src/data/specimens.test.ts` — painter prompts, prompt cards matching the open JSON, specimen
-  validity and one specimen per painter; `requestPainting` request shape, retry once then clean
-  failure, error copy.
+- `src/data/specimens.test.ts` — painter prompts (including rules and worked example), prompt cards
+  matching the open JSON, specimen validity and one specimen per painter; `requestPainting` primary
+  model request, feedback repair round, fallback to nano, immediate stop on 401, fenced JSON, error copy.
+- `src/engine/probe.test.ts` — skipped by default; live model comparison against the cottage prompt.
 
 The browser smoke test (`e2e/smoke.mjs`, 43 checks) covers:
 
@@ -164,32 +233,41 @@ The browser smoke test (`e2e/smoke.mjs`, 43 checks) covers:
    with code + PKCE S256, `scope=profile usage`, `models=text`, `budget=3`, `expiry=7`, a state token,
    the right `redirect_uri`, and no secret or fragment.
 3. Signed-in (stubbed chat endpoint): the request carries the tab token as a Bearer header, uses
-   `openai/gpt-5.4-nano`, JSON object mode, Pip Poster's system prompt and the prompt text; the stub
-   script is validated, painted, titled, counted (6 strokes), shown as a live sitting and hung on the
+   `openai/gpt-6.2-sol`, JSON object mode, Pip Poster's system prompt (with the hard rules and the
+   worked example) and the prompt text; the stub script (the Pip few-shot example, which passes the
+   audit) is validated, painted, titled, counted (46 strokes), shown as a live sitting and hung on the
    wall; scrubbing the timeline pauses, resuming finishes without duplicating the wall entry; zero
    console errors.
 4. Mobile 390×844: the Moss specimen paints 41 strokes to the end, no horizontal overflow, every
    button is at least 32 px high, the canvas holds real paint, zero console errors.
-5. An anonymous probe records today's answer from the free endpoint.
+5. An anonymous probe records today's answer from the free endpoint (401).
 
 Screenshots in `docs/screenshots/`: `desktop.jpg`, `desktop-live.jpg` (stubbed live sitting),
-`mobile.jpg`, `mobile-studio.jpg`.
+`mobile.jpg`, `mobile-studio.jpg`. The gallery (`scripts/render-gallery.ts`) renders the three
+specimens and the three few-shot examples (Vera's is the cottage composition from the quest
+feedback).
 
 ## Development status
 
 Checked in this workspace on 2026-12-23:
 
-- `npm run typecheck`, `npm test` (48/48), `npm run build` and the browser smoke test (43/43) pass.
-- The renderer, validator, timeline, studio wall, prompt cards and OAuth URL were exercised in real
-  Chromium desktop and mobile viewports with zero console errors.
+- `npm run typecheck`, `npm test` (69/69, live probe skipped), `npm run build` and the browser smoke
+  test (43/43) pass.
+- The renderer, validator, studio audit, feedback-repair and fallback flow, timeline, studio wall,
+  prompt cards and OAuth URL were exercised in real Chromium desktop and mobile viewports with zero
+  console errors. The renderer was also run over the three specimens and three few-shot examples in
+  a real Chromium canvas (previews in `docs/screenshots/examples/`).
 - **Anonymous live model calls do not work from this workspace.** A fresh request with no key to
   `gen.pollinations.ai/v1/chat/completions` returns HTTP 401 (`A valid API key is required`); the probe
-  in `e2e/report.json` records this. That is why the free path is the hand-written studio specimens
-  and live sittings require Pollinations Pay sign-in.
-- **Not verified:** a real signed-in sitting against the live model (script quality, latency, actual
-  token use and cost), a real OAuth token exchange and payment, and live rendering of a model-written
-  script. Those paths were tested against a stubbed endpoint and with unit tests only.
-- Not tested in Firefox or Safari; the app uses standard Canvas 2D, `roundRect` and `AbortSignal.any`.
+  in `e2e/report.json` and `docs/model-probe.json` records this for all six candidate models. That is
+  why the free path is the hand-written studio specimens and live sittings require Pollinations Pay
+  sign-in.
+- **Not verified:** a real signed-in sitting against the live primary/fallback models (actual script
+  quality on Merlijn's cottage prompt, latency, token use and cost), a real OAuth token exchange and
+  payment. Those paths were tested against a stubbed endpoint with fixed answers (the few-shot
+  examples and a deliberately bad reply) and with unit tests only.
+- Not tested in Firefox or Safari; the app uses standard Canvas 2D, `roundRect`, `filter` (canvas
+  blur, ignored gracefully where missing) and `AbortSignal.any`.
 
 ## Project structure
 
@@ -203,12 +281,19 @@ src/
   engine/oauth.ts          Pollinations Pay OAuth code + PKCE
   engine/paint.ts          requestPainting: messages -> chatJson -> validated script
   engine/script.ts         schema, validator, timing, deterministic sequence
-  engine/render.ts         palette, curves, hatching, brush tip, canvas renderer
+  engine/audit.ts          studio audit: stroke budgets and composition rules, feedback issues
+  engine/models.ts         primary and fallback text model names
+  engine/render.ts         palette, tapered brush ribbons, washes, hatching, brush tip, renderer
+  engine/paint.ts          requestPainting: model chain, studio feedback round, fallback
   engine/gallery.ts        studio wall storage
-  data/painters.ts         schema guide and the three painter prompts
+  engine/probe.test.ts     opt-in live model probe (PROBE_MODELS=1)
+  data/painters.ts         schema guide + hard composition rules and the three painter prompts
+  data/painterExamples.ts  one worked few-shot script per painter (tested by validator + audit)
   data/specimens.ts        three hand-written specimen scripts
   data/promptCards.ts      prompt cards (mirrors community/prompt-cards.json)
+scripts/                   render gallery (specimens + few-shot examples) for visual checks
 community/                 open drawing-script guide and prompt-card deck
 e2e/smoke.mjs              Playwright browser smoke test (+ report.json)
-docs/screenshots/          JPEG screenshots from the smoke test
+docs/screenshots/          JPEG screenshots from the smoke test and examples/ gallery
+docs/model-probe.json      latest live model probe result (all 401 without a key)
 ```
