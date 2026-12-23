@@ -7,7 +7,7 @@ import {
 } from './script';
 
 /** Soft stroke budgets the studio audit enforces before a script may go on the easel. */
-export const PAINTER_STROKE_LIMIT: Record<PainterId, number> = { vera: 64, pip: 64, moss: 96 };
+export const PAINTER_STROKE_LIMIT: Record<PainterId, number> = { vera: 64, pip: 64, moss: 96, hana: 56, aldric: 80, cinder: 72, otto: 64 };
 export const MIN_STUDIO_STROKES = 12;
 
 export interface AuditMeta {
