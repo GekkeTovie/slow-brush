@@ -3,6 +3,7 @@ import Easel from './components/Easel';
 import StrokePanel from './components/StrokePanel';
 import Wall from './components/Wall';
 import { PollinationsError, type ChatUsage } from './engine/api';
+import { TEXT_MODEL_FALLBACK, TEXT_MODEL_PRIMARY } from './engine/models';
 import { addToWall, loadWall, makeWallId, saveWall, type WallEntry } from './engine/gallery';
 import { beginSignIn, clearAuth, getAuth, loadDraft, saveDraft, type AuthSession, type SignInOutcome } from './engine/oauth';
 import { paintErrorMessage, requestPainting } from './engine/paint';
@@ -23,6 +24,8 @@ interface Sitting {
   truncated?: number;
   usage?: ChatUsage;
   model?: string;
+  repaired?: boolean;
+  modelsTried?: string[];
 }
 
 const SPEEDS = [0.5, 1, 2, 4] as const;
@@ -222,6 +225,8 @@ export default function App({ signInOutcome, signInPending }: AppProps) {
             truncated: result.check.truncated,
             usage: result.usage,
             model: result.model,
+            repaired: result.repaired,
+            modelsTried: result.modelsTried,
           },
           { play: true },
         );
@@ -554,9 +559,10 @@ export default function App({ signInOutcome, signInPending }: AppProps) {
                 {busy ? 'The painter is thinking…' : auth ? 'Paint' : 'Paint · sign in first'}
               </button>
               <p className="small muted cost-note">
-                One sitting = one text call to <code>openai/gpt-5.4-nano</code> on your own Pollinations balance (a
-                fraction of a cent on Quest credit). No image model is called; the canvas you see is drawn by hand from
-                the script.
+                One sitting = one short text call to <code>{TEXT_MODEL_PRIMARY}</code> on your own Pollinations balance
+                (a few cents at most on Quest credit). The studio audits the script and sends concrete fixes back once if
+                needed; if the primary model is unavailable it falls back to <code>{TEXT_MODEL_FALLBACK}</code>. No image
+                model is called; the canvas you see is drawn by hand from the script.
               </p>
             </section>
 
@@ -624,7 +630,9 @@ export default function App({ signInOutcome, signInPending }: AppProps) {
               <strong>The studio checks it.</strong>
               <span>
                 Every stroke must use the painter’s own colours and stay inside the sheet. Unknown commands are
-                dropped, out-of-range values are pulled back, and the script is capped at 160 strokes.
+                dropped, out-of-range values are pulled back, and the script is capped at 160 strokes. A composition
+                audit then rejects known faults — no washes or ground, no seal, solid ink blobs, too many heavy
+                strokes, a tiny subject, too many strokes — and sends the fixes back to the painter once.
               </span>
             </li>
             <li>
