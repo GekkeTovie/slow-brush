@@ -131,7 +131,7 @@ grain, the lamp glow, the vignette and the brush tip, stroke by stroke, with no 
 | **Cinder** | Charcoal sketch | `ink`, `umber`, `ochre`, `crimson` | Rough charcoal, soft smudge, one chalk highlight and one warm accent. Harbours, moors, old boats, a `CS` seal. |
 | **Otto Impasto** | Oil painting | `ink`, `umber`, `ochre`, `ultramarine`, `crimson`, `gold` | Thick bristle-marked brushstrokes and warm light. Harbours at dusk, orchards, tables, an `OI` seal. |
 
-![Seven styles side by side](docs/screenshots/brush-pack/styles-side-by-side.jpg)
+![Seven style cards with brush chips](docs/screenshots/brush-pack/style-cards.jpg)
 
 Each painter's full system prompt, the brush pack, the `draw_painting` tool schema and the complete
 script format live in [`community/drawing-script.md`](community/drawing-script.md).
@@ -363,9 +363,9 @@ The browser smoke test (`e2e/smoke.mjs`, 62 checks) covers:
 
 Screenshots in `docs/screenshots/`: `desktop.jpg`, `desktop-sumi-e.jpg`, `desktop-live.jpg`,
 `mobile.jpg`, `mobile-studio.jpg`; `docs/screenshots/brush-pack/` holds `style-cards.jpg` (the seven
-style cards with brush chips), `brush-panel.jpg` (brushes picked) and `styles-side-by-side.jpg` (all
-seven style specimens in one sheet). `docs/screenshots/examples/` has the render gallery of all seven
-specimens and seven few-shot examples (Vera's is the cottage composition from the quest feedback).
+style cards with brush chips) and `brush-panel.jpg` (brushes picked). `docs/screenshots/examples/` has
+the render gallery of all seven specimens and seven few-shot examples (Vera's is the cottage
+composition from the quest feedback). These doc images are reduced-size previews.
 
 ## Development status
 
@@ -377,8 +377,8 @@ Checked in this workspace on 2026-12-23:
 - The renderer, brush pack, validator, studio audit, feedback-repair and fallback flow, timeline,
   studio wall, prompt cards and OAuth URL were exercised in real Chromium desktop and mobile
   viewports with zero console errors. The renderer was also run over the seven specimens and seven
-  few-shot examples in a real Chromium canvas (previews in `docs/screenshots/examples/`, sheet in
-  `docs/screenshots/brush-pack/styles-side-by-side.jpg`).
+  few-shot examples in a real Chromium canvas (previews in `docs/screenshots/examples/` and on the
+  style cards in `docs/screenshots/brush-pack/style-cards.jpg`).
 - **Live model brush selection is not yet seen.** The brush engine, brush choices and specimens were
   proven with the seven hand-written scripts and a stubbed model reply; a real signed-in model call
   that picks brushes on its own has not been run in this workspace (anonymous chat returns 401).
