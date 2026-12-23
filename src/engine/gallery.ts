@@ -1,4 +1,4 @@
-import { validateScript, type DrawingScript, type PainterId } from './script';
+import { PAINTER_IDS, validateScript, type DrawingScript, type PainterId } from './script';
 
 export const WALL_KEY = 'slowbrush_wall_v1';
 export const WALL_LIMIT = 6;
@@ -43,7 +43,7 @@ export function loadWall(storage: WallStorage | null = browserStorage()): WallEn
   for (const item of raw) {
     if (!item || typeof item !== 'object') continue;
     const r = item as Record<string, unknown>;
-    const painter = r.painter === 'vera' || r.painter === 'pip' || r.painter === 'moss' ? (r.painter as PainterId) : null;
+    const painter = typeof r.painter === 'string' && (PAINTER_IDS as string[]).includes(r.painter) ? (r.painter as PainterId) : null;
     if (!painter) continue;
     const checked = validateScript(r.script, painter);
     if (!checked.ok || !checked.script) continue;

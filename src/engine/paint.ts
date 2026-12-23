@@ -2,13 +2,14 @@ import { chat, parseJsonLoose, PollinationsError, type ChatMessage, type ChatUsa
 import { buildFeedbackMessages, buildScriptMessages } from '../data/painters';
 import { auditScript } from './audit';
 import { TEXT_MODEL_FALLBACK, TEXT_MODEL_PRIMARY } from './models';
-import { validateScript, type DrawingScript, type PainterId, type ScriptCheck } from './script';
+import { checkPaintToolArgs } from './toolSchema';
+import type { DrawingScript, PainterId, ScriptCheck } from './script';
 
 export interface PaintResult {
   script: DrawingScript;
   usage: ChatUsage;
   model: string;
-  check: Pick<ScriptCheck, 'dropped' | 'clamped' | 'truncated'>;
+  check: Pick<ScriptCheck, 'dropped' | 'clamped' | 'truncated' | 'fallback'>;
   /** Models tried, in order. The last entry is the model that delivered the script. */
   modelsTried: string[];
   /** True when the studio sent its quality feedback back to the model for a second round. */
@@ -34,7 +35,8 @@ function emptyUsage(): ChatUsage {
 }
 
 /**
- * Ask the model for a drawing script, audit it, and return the checked script.
+ * Ask the model for a drawing script (the arguments of the `draw_painting` tool), validate it
+ * against the tool schema, audit it, and return the checked script.
  *
  * Flow (kept short so a sitting stays fast):
  *  - Primary model, attempt 1. If the JSON or the studio audit fails, send the concrete issues
@@ -91,8 +93,8 @@ export async function requestPainting(
       const parsed = parseJsonLoose<unknown>(replyText);
       const checked: ScriptCheck =
         parsed === null
-          ? { ok: false, script: null, error: 'The reply was not valid JSON.', dropped: 0, clamped: 0, truncated: 0 }
-          : validateScript(parsed, painterId);
+          ? { ok: false, script: null, error: 'The reply was not valid JSON.', dropped: 0, clamped: 0, truncated: 0, fallback: 0 }
+          : checkPaintToolArgs(parsed, painterId);
 
       if (checked.ok && checked.script) {
         const audit = auditScript(checked.script, painterId, {
@@ -105,7 +107,7 @@ export async function requestPainting(
             script: checked.script,
             usage,
             model,
-            check: { dropped: checked.dropped, clamped: checked.clamped, truncated: checked.truncated },
+            check: { dropped: checked.dropped, clamped: checked.clamped, truncated: checked.truncated, fallback: checked.fallback ?? 0 },
             modelsTried,
             repaired,
           };

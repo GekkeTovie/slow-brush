@@ -1,0 +1,57 @@
+{
+  "name": "draw_painting",
+  "description": "Draw one picture on the studio easel as a checked drawing script. The model writes the strokes; the studio validates them and paints them one by one on a canvas.",
+  "parameters": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["title", "strokes"],
+    "properties": {
+      "title": { "type": "string", "maxLength": 70 },
+      "strokes": {
+        "type": "array",
+        "minItems": 3,
+        "maxItems": 160,
+        "items": {
+          "type": "object",
+          "required": ["kind", "color"],
+          "properties": {
+            "kind": { "type": "string", "enum": ["line", "curve", "polygon", "ellipse", "hatch", "wash", "dot", "seal"] },
+            "color": { "type": "string", "description": "One of the painter's own palette colours." },
+            "brush": {
+              "type": "string",
+              "enum": ["ink", "quill", "charcoal", "impasto", "watercolour", "drybrush", "nib", "chalk", "gouache", "woodcut", "stipple", "pencil"],
+              "description": "Brush from the style pack. line, curve and hatch strokes are painted with it; unknown names fall back to the style brush."
+            },
+            "taper": { "type": "number", "minimum": 0.05, "maximum": 1, "description": "Brush parameter taper." },
+            "pressure": { "type": "number", "minimum": 0.3, "maximum": 2, "description": "Brush parameter pressure." },
+            "grain": { "type": "number", "minimum": 0, "maximum": 1, "description": "Brush parameter grain." },
+            "opacity": { "type": "number", "minimum": 0.15, "maximum": 1, "description": "Brush parameter opacity." },
+            "wetness": { "type": "number", "minimum": 0, "maximum": 1, "description": "Brush parameter wetness." },
+            "bristles": { "type": "integer", "minimum": 0, "maximum": 24, "description": "Brush parameter bristles." },
+            "ragged": { "type": "number", "minimum": 0, "maximum": 1, "description": "Brush parameter ragged." },
+            "fill": { "type": "boolean" },
+            "label": { "type": "string", "maxLength": 3 },
+            "x": { "type": "number" },
+            "y": { "type": "number" },
+            "w": { "type": "number" },
+            "h": { "type": "number" },
+            "x1": { "type": "number" },
+            "y1": { "type": "number" },
+            "x2": { "type": "number" },
+            "y2": { "type": "number" },
+            "cx": { "type": "number" },
+            "cy": { "type": "number" },
+            "rx": { "type": "number" },
+            "ry": { "type": "number" },
+            "r": { "type": "number" },
+            "size": { "type": "number" },
+            "width": { "type": "number" },
+            "angle": { "type": "number" },
+            "gap": { "type": "number" },
+            "points": { "type": "array", "items": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2 } }
+          }
+        }
+      }
+    }
+  }
+}
