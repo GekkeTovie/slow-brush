@@ -12,8 +12,8 @@
  *     stroke; the canvas is non-blank at the end; the stroke panel lists the script; zero console errors.
  *  2. Sign-in gate + OAuth: pressing Paint signed-out opens the gate; the sign-in button navigates to
  *     enter.pollinations.ai/authorize with code + PKCE S256, the right scope/models and no secret.
- *  3. Signed-in live path (stubbed chat endpoint): the request carries the tab token, the free model and
- *     JSON mode; the stub script is validated, painted, shown in the stroke panel and hung on the wall;
+ *  3. Signed-in live path (stubbed chat endpoint): the request carries the tab token, the primary model
+ *     and JSON mode; the stub script is validated, painted, shown in the stroke panel and hung on the wall;
  *     scrubbing the timeline pauses, resuming finishes; zero console errors.
  *  4. Mobile (390x844): specimen paints to the end, no horizontal overflow, zero console errors.
  *  5. Honest probe: a fresh anonymous chat call from Node today is recorded (expected 401), which is why
@@ -24,9 +24,14 @@ import { createRequire } from 'node:module';
 import { mkdirSync, statSync, writeFileSync, readFileSync, unlinkSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { PAINTER_EXAMPLES } from '../src/data/painterExamples.ts';
 
-const requirePlaywright = createRequire('/tmp/pw/package.json');
-const { chromium } = requirePlaywright('playwright');
+let chromium;
+try {
+  ({ chromium } = createRequire(import.meta.url)('playwright'));
+} catch {
+  ({ chromium } = createRequire('/tmp/pw/package.json')('playwright'));
+}
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '..');
@@ -92,25 +97,17 @@ function attachErrors(page, label) {
   return errors;
 }
 
-const STUB_SCRIPT = {
-  title: 'The last tram at night',
-  painter: 'pip',
-  strokes: [
-    { kind: 'wash', color: 'navy', x: 0, y: 0, w: 100, h: 62, opacity: 0.4 },
-    { kind: 'ellipse', color: 'mustard', cx: 79, cy: 17, rx: 7, ry: 7, fill: true, width: 0.5 },
-    { kind: 'polygon', color: 'tomato', points: [[20, 50], [62, 50], [66, 58], [64, 69], [18, 69], [16, 58]], fill: true, width: 0.6 },
-    { kind: 'line', color: 'ink', x1: 6, y1: 78, x2: 96, y2: 75, width: 1.3 },
-    { kind: 'dot', color: 'mustard', x: 62, y: 58, r: 3 },
-    { kind: 'seal', color: 'tomato', x: 87, y: 88, size: 7, label: 'PP' },
-  ],
-};
+// Use the Pip few-shot example as the stubbed model answer; it passes the studio audit.
+const STUB_SCRIPT = PAINTER_EXAMPLES.pip.raw;
+const STUB_STROKES = STUB_SCRIPT.strokes.length;
+const EXPECTED_MODEL = 'openai/gpt-6.2-sol';
 
 function chatEnvelope(content) {
   return {
     status: 200,
     contentType: 'application/json',
     body: JSON.stringify({
-      model: 'openai/gpt-5.4-nano',
+      model: EXPECTED_MODEL,
       choices: [{ message: { role: 'assistant', content } }],
       usage: { prompt_tokens: 420, completion_tokens: 180 },
     }),
@@ -281,18 +278,18 @@ async function main() {
     await live.waitForFunction(() => document.querySelectorAll('[data-testid="status"]').length === 1 && document.querySelector('[data-testid="status"]').getAttribute('data-status') === 'painting', null, { timeout: 10000 });
     check(liveLog.calls.length === 1, `one model call was made (${liveLog.calls.length})`);
     const call = liveLog.calls[0] ?? {};
-    check(call.model === 'openai/gpt-5.4-nano', `request model is the free text model (${call.model})`);
+    check(call.model === EXPECTED_MODEL, `request model is the primary free text model (${call.model})`);
     check(call.hasAuth, 'request carries the tab token as a Bearer header');
     check(call.jsonMode, 'request asks for JSON object output');
     check(/Pip Poster/.test(call.system), 'system prompt is Pip Poster’s persona');
     check(/the last tram/.test(call.user), 'user message carries the prompt and seed');
     await waitStatus(live, 'done', 20000);
     check(true, 'stubbed script is validated and painted to the end');
-    await live.waitForFunction(() => document.querySelector('[data-testid="painting-title"]')?.textContent?.includes('The last tram at night'), null, { timeout: 5000 });
+    await live.waitForFunction(() => document.querySelector('[data-testid="painting-title"]')?.textContent?.includes('The night ferry'), null, { timeout: 5000 });
     check(true, 'painting title comes from the model script');
     check((await live.locator('[data-testid="source-badge"]').innerText()).includes('Live sitting'), 'source badge says Live sitting');
     const livePanel = await live.locator('[data-testid="stroke-panel"]').innerText();
-    check(/6\s+strokes/i.test(livePanel), `stroke panel counts the validated strokes (${livePanel.replace(/\s+/g, ' ').slice(0, 80)})`);
+    check(new RegExp(`${STUB_STROKES}\\s+strokes`, 'i').test(livePanel), `stroke panel counts the validated strokes (${livePanel.replace(/\s+/g, ' ').slice(0, 80)})`);
     await live.waitForFunction(() => document.querySelectorAll('[data-testid="wall-item"]').length === 1, null, { timeout: 5000 });
     check(true, 'finished live painting is hung on the studio wall');
     const liveStats = await canvasStats(live);
@@ -312,7 +309,7 @@ async function main() {
     });
     await waitStatus(live, 'paused', 4000);
     const scrubText = await live.locator('[data-testid="status"]').innerText();
-    check(/Paused/.test(scrubText) && /Stroke \d+ of 6/.test(scrubText), `timeline scrub pauses and reports the stroke (${scrubText.trim()})`);
+    check(/Paused/.test(scrubText) && new RegExp(`Stroke \\d+ of ${STUB_STROKES}`).test(scrubText), `timeline scrub pauses and reports the stroke (${scrubText.trim()})`);
     await live.click('[data-testid="play-pause"]');
     await waitStatus(live, 'done', 10000);
     check((await live.locator('[data-testid="wall-item"]').count()) === 1, 'resuming and finishing does not duplicate the wall entry');
@@ -361,7 +358,7 @@ async function main() {
       const res = await fetch('https://gen.pollinations.ai/v1/chat/completions', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model: 'openai/gpt-5.4-nano', messages: [{ role: 'user', content: `Reply with one word. ${Date.now()}` }], max_tokens: 8 }),
+        body: JSON.stringify({ model: EXPECTED_MODEL, messages: [{ role: 'user', content: `Reply with one word. ${Date.now()}` }], max_tokens: 8 }),
       });
       const text = await res.text();
       report.probe = { status: res.status, bodyStart: text.slice(0, 140) };
