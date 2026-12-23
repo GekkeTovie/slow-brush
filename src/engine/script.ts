@@ -1,17 +1,35 @@
 import { parseJsonLoose } from './api';
+import {
+  BRUSH_IDS,
+  defaultBrushParams,
+  readBrushParams,
+  resolveBrush,
+  type BrushId,
+  type BrushParams,
+} from './brushes';
+import type { Point } from './types';
 
-export type PainterId = 'vera' | 'pip' | 'moss';
+export type { Point };
+
+export type PainterId = 'vera' | 'pip' | 'moss' | 'hana' | 'aldric' | 'cinder' | 'otto';
+export const PAINTER_IDS: PainterId[] = ['vera', 'pip', 'moss', 'hana', 'aldric', 'cinder', 'otto'];
 
 export interface PainterSpec {
   id: PainterId;
   name: string;
   role: string;
+  /** Name of the painting style this painter works in. */
+  style: string;
   blurb: string;
   /** Colours this painter may use, besides paper. */
   colors: string[];
   defaultColor: string;
   paper: string;
   accent: string;
+  /** Brush pack this style works with; the model may pick any of these per stroke. */
+  brushes: BrushId[];
+  /** Brush used when a stroke names no brush or an unknown one. */
+  defaultBrush: BrushId;
 }
 
 /** Fixed studio palette. Colours are hex so the canvas and the UI agree. */
@@ -26,6 +44,12 @@ export const PALETTE: Record<string, string> = {
   clay: '#c07a56',
   sky: '#9db8b0',
   plum: '#7a4f6a',
+  gold: '#c99a2e',
+  ultramarine: '#274690',
+  crimson: '#8e2a2a',
+  umber: '#5a3b26',
+  ochre: '#c08a3e',
+  verdigris: '#3d8a7a',
 };
 
 export const PAINTERS: PainterSpec[] = [
@@ -33,31 +57,92 @@ export const PAINTERS: PainterSpec[] = [
     id: 'vera',
     name: 'Vera Vellum',
     role: 'ink & wash',
+    style: 'Ink & wash',
     blurb: 'Confident pen lines, smoky ink washes, one red seal. She draws buildings and weather.',
     colors: ['ink', 'vermilion'],
     defaultColor: 'ink',
     paper: '#ece3cf',
     accent: '#b23a2a',
+    brushes: ['ink', 'drybrush', 'stipple', 'watercolour'],
+    defaultBrush: 'ink',
   },
   {
     id: 'pip',
     name: 'Pip Poster',
     role: 'flat gouache',
+    style: 'Poster gouache',
     blurb: 'Bold flat shapes, poster colours and a straight ruler. Pip loves night streets and big moons.',
     colors: ['ink', 'tomato', 'teal', 'mustard', 'navy'],
     defaultColor: 'navy',
     paper: '#f1e8d4',
     accent: '#e2532f',
+    brushes: ['gouache', 'nib', 'chalk', 'drybrush'],
+    defaultBrush: 'gouache',
   },
   {
     id: 'moss',
     name: 'Moss',
     role: 'botanical watercolour',
+    style: 'Watercolour',
     blurb: 'Soft wet dabs, stems and leaves, patient layering. Moss paints gardens and windowsills.',
     colors: ['ink', 'sage', 'clay', 'sky', 'plum'],
     defaultColor: 'sage',
     paper: '#f0ead9',
     accent: '#7d9a6b',
+    brushes: ['watercolour', 'drybrush', 'stipple', 'pencil'],
+    defaultBrush: 'watercolour',
+  },
+  {
+    id: 'hana',
+    name: 'Hana Sumi',
+    role: 'Japanese ink wash',
+    style: 'Japanese ink wash (sumi-e)',
+    blurb: 'A few bold loaded brush strokes, empty paper as mist, one red sun. Cranes, pines, mountains.',
+    colors: ['ink', 'vermilion', 'gold'],
+    defaultColor: 'ink',
+    paper: '#f2ead8',
+    accent: '#b23a2a',
+    brushes: ['ink', 'nib', 'drybrush', 'stipple'],
+    defaultBrush: 'ink',
+  },
+  {
+    id: 'aldric',
+    name: 'Brother Aldric',
+    role: 'medieval illumination',
+    style: 'Medieval manuscript illumination',
+    blurb: 'Fine quill outlines, flat vermilion and ultramarine, and gold leaf highlights. Beasts, gardens, towers.',
+    colors: ['ink', 'vermilion', 'ultramarine', 'gold', 'verdigris'],
+    defaultColor: 'ultramarine',
+    paper: '#efe2c4',
+    accent: '#c99a2e',
+    brushes: ['quill', 'gouache', 'ink', 'stipple', 'nib'],
+    defaultBrush: 'quill',
+  },
+  {
+    id: 'cinder',
+    name: 'Cinder',
+    role: 'charcoal sketch',
+    style: 'Charcoal sketch',
+    blurb: 'Rough charcoal, a chalk highlight and one warm accent. Harbours, moors, storms and old boats.',
+    colors: ['ink', 'umber', 'ochre', 'crimson'],
+    defaultColor: 'umber',
+    paper: '#e3dccb',
+    accent: '#c08a3e',
+    brushes: ['charcoal', 'chalk', 'pencil', 'drybrush'],
+    defaultBrush: 'charcoal',
+  },
+  {
+    id: 'otto',
+    name: 'Otto Impasto',
+    role: 'oil painting',
+    style: 'Oil painting',
+    blurb: 'Thick loaded brush, visible bristles and warm light. Harbours at dusk, orchards, tables and boats.',
+    colors: ['ink', 'umber', 'ochre', 'ultramarine', 'crimson', 'gold'],
+    defaultColor: 'ochre',
+    paper: '#e6d6b8',
+    accent: '#c08a3e',
+    brushes: ['impasto', 'drybrush', 'gouache', 'nib', 'ink'],
+    defaultBrush: 'impasto',
   },
 ];
 
@@ -72,10 +157,19 @@ export type StrokeKind = 'line' | 'curve' | 'polygon' | 'ellipse' | 'hatch' | 'w
 
 export const STROKE_KINDS: StrokeKind[] = ['line', 'curve', 'polygon', 'ellipse', 'hatch', 'wash', 'dot', 'seal'];
 
-export type Point = [number, number];
+export type { BrushId, BrushParams };
 
 interface StrokeBase {
   color: string;
+  /** Brush from the style's brush pack; the renderer draws line, curve and hatch strokes with it. */
+  brush?: BrushId;
+  taper?: number;
+  pressure?: number;
+  grain?: number;
+  opacity?: number;
+  wetness?: number;
+  bristles?: number;
+  ragged?: number;
 }
 export type Stroke =
   | (StrokeBase & { kind: 'line'; x1: number; y1: number; x2: number; y2: number; width: number })
@@ -100,6 +194,8 @@ export interface ScriptCheck {
   dropped: number;
   clamped: number;
   truncated: number;
+  /** Strokes that named a brush outside the style's pack and fell back to its own brush. */
+  fallback?: number;
 }
 
 const KINDS = new Set<string>(STROKE_KINDS);
@@ -152,7 +248,7 @@ function round2(n: number): number {
 export function validateStroke(
   raw: unknown,
   painter: PainterSpec,
-  counter: { dropped: number; clamped: number },
+  counter: { dropped: number; clamped: number; fallback?: number },
 ): Stroke | null {
   if (!raw || typeof raw !== 'object') {
     counter.dropped += 1;
@@ -169,34 +265,44 @@ export function validateStroke(
     counter.dropped += 1;
     return null;
   }
+  // Brush selection: a good brush from the style's pack is used as asked; an unknown or
+  // off-style name falls back to the style's own brush so the sitting still finishes.
+  const picked = resolveBrush(r.brush, painter.brushes, painter.defaultBrush);
+  if (picked.fellBack) counter.fallback = (counter.fallback ?? 0) + 1;
+  const brush = picked.brush;
+  // A wash's `opacity` is its dilution, not brush opacity, so keep it out of the brush clamps.
+  const rawForBrush = kind === 'wash' ? { ...r, opacity: undefined } : r;
+  const paint = readBrushParams(rawForBrush, defaultBrushParams(brush), counter);
 
-  switch (kind as StrokeKind) {
-    case 'line': {
-      const x1 = clampUnit(r.x1, 0, 100);
-      const y1 = clampUnit(r.y1, 0, 100);
-      const x2 = clampUnit(r.x2, 0, 100);
-      const y2 = clampUnit(r.y2, 0, 100);
-      if (x1.clamped || y1.clamped || x2.clamped || y2.clamped) counter.clamped += 1;
-      const w = clamp(num(r.width, 1), 0.3, 6);
-      if (w !== num(r.width, 1)) counter.clamped += 1;
-      return { kind: 'line', color, x1: x1.value, y1: y1.value, x2: x2.value, y2: y2.value, width: w };
-    }
-    case 'curve': {
-      const points = readPoints(r.points, 2, 8, counter);
-      if (!points) {
-        counter.dropped += 1;
-        return null;
+  const line: Stroke = (() => {
+    switch (kind as StrokeKind) {
+      case 'line': {
+        const x1 = clampUnit(r.x1, 0, 100);
+        const y1 = clampUnit(r.y1, 0, 100);
+        const x2 = clampUnit(r.x2, 0, 100);
+        const y2 = clampUnit(r.y2, 0, 100);
+        if (x1.clamped || y1.clamped || x2.clamped || y2.clamped) counter.clamped += 1;
+        const rawW = num(r.width, 1);
+        const w = clamp(rawW, 0.3, 6);
+        if (w !== rawW) counter.clamped += 1;
+        return { kind: 'line', color, x1: x1.value, y1: y1.value, x2: x2.value, y2: y2.value, width: w };
       }
-      const rawW = num(r.width, 1);
-      const w = clamp(rawW, 0.3, 6);
-      if (w !== rawW) counter.clamped += 1;
-      return { kind: 'curve', color, points, width: w };
-    }
+      case 'curve': {
+        const points = readPoints(r.points, 2, 8, counter);
+        if (!points) {
+          counter.dropped += 1;
+          return null as unknown as Stroke;
+        }
+        const rawW = num(r.width, 1);
+        const w = clamp(rawW, 0.3, 6);
+        if (w !== rawW) counter.clamped += 1;
+        return { kind: 'curve', color, points, width: w };
+      }
     case 'polygon': {
       const points = readPoints(r.points, 3, 14, counter);
       if (!points) {
         counter.dropped += 1;
-        return null;
+        return null as unknown as Stroke;
       }
       const rawW = num(r.width, 0.8);
       const w = clamp(rawW, 0.3, 6);
@@ -265,16 +371,23 @@ export function validateStroke(
       const label = (rawLabel || painter.name.slice(0, 1)).slice(0, 3);
       return { kind: 'seal', color, x: x.value, y: y.value, size, label };
     }
-  }
+    }
+  })();
+  if (!line) return null;
+  // Brush opacity is the stroke's paint alpha for drawn marks. A wash keeps its own
+  // `opacity` field (the water dilution), which the brush pack must not overwrite.
+  const merged = { ...line, brush, ...paint } as Stroke;
+  if (line.kind === 'wash') (merged as { opacity: number }).opacity = line.opacity;
+  return merged;
 }
 
 /** Validate a whole script (already parsed JSON or the raw object the model returned). */
 export function validateScript(raw: unknown, painterId: PainterId): ScriptCheck {
   const painter = getPainter(painterId);
   const record = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : null;
-  const counter = { dropped: 0, clamped: 0 };
+  const counter = { dropped: 0, clamped: 0, fallback: 0 };
   if (!record) {
-    return { ok: false, script: null, error: 'The painter did not send a script.', dropped: 0, clamped: 0, truncated: 0 };
+    return { ok: false, script: null, error: 'The painter did not send a script.', dropped: 0, clamped: 0, truncated: 0, fallback: 0 };
   }
   const rawStrokes = Array.isArray(record.strokes) ? record.strokes : [];
   const strokes: Stroke[] = [];
@@ -292,6 +405,7 @@ export function validateScript(raw: unknown, painterId: PainterId): ScriptCheck 
       dropped: counter.dropped,
       clamped: counter.clamped,
       truncated: 0,
+      fallback: counter.fallback,
     };
   }
   const rawTitle = typeof record.title === 'string' ? record.title.trim().replace(/\s+/g, ' ') : '';
@@ -302,14 +416,31 @@ export function validateScript(raw: unknown, painterId: PainterId): ScriptCheck 
     dropped: counter.dropped,
     clamped: counter.clamped,
     truncated,
+    fallback: counter.fallback,
   };
+}
+
+/** How often each brush is used in a script. Only brush-capable strokes (line, curve, hatch) count. */
+export function brushCounts(script: DrawingScript): Record<string, number> {
+  const counts: Record<string, number> = {};
+  for (const stroke of script.strokes) {
+    if (stroke.kind !== 'line' && stroke.kind !== 'curve' && stroke.kind !== 'hatch') continue;
+    const id = stroke.brush ?? 'ink';
+    counts[id] = (counts[id] ?? 0) + 1;
+  }
+  return counts;
+}
+
+/** True when a string is a known brush id. */
+export function isKnownBrush(name: string): boolean {
+  return (BRUSH_IDS as string[]).includes(name);
 }
 
 /** Parse the model's raw text reply into a checked script. */
 export function parseScriptReply(text: string, painterId: PainterId): ScriptCheck {
   const parsed = parseJsonLoose<unknown>(text);
   if (parsed === null) {
-    return { ok: false, script: null, error: 'The reply was not valid JSON.', dropped: 0, clamped: 0, truncated: 0 };
+    return { ok: false, script: null, error: 'The reply was not valid JSON.', dropped: 0, clamped: 0, truncated: 0, fallback: 0 };
   }
   return validateScript(parsed, painterId);
 }
