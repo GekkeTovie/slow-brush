@@ -1,0 +1,74 @@
+{
+  "checkedAt": "2026-12-23T13:15:49.508Z",
+  "prompt": "a small cottage on the edge of a small mound surrounded by thick leaved oaks, moon shining over the whole view",
+  "repetitions": 3,
+  "hadKey": false,
+  "rows": [
+    {
+      "model": "openai/gpt-6.2-sol",
+      "rep": 1,
+      "status": 401,
+      "ms": 260,
+      "jsonOk": false,
+      "auditOk": false,
+      "strokes": null,
+      "issues": [],
+      "error": "Your Pollinations session has ended. Sign in again to continue."
+    },
+    {
+      "model": "openai/gpt-6.3-astra",
+      "rep": 1,
+      "status": 401,
+      "ms": 215,
+      "jsonOk": false,
+      "auditOk": false,
+      "strokes": null,
+      "issues": [],
+      "error": "Your Pollinations session has ended. Sign in again to continue."
+    },
+    {
+      "model": "moonshotai/kimi-k3.1-pro",
+      "rep": 1,
+      "status": 401,
+      "ms": 188,
+      "jsonOk": false,
+      "auditOk": false,
+      "strokes": null,
+      "issues": [],
+      "error": "Your Pollinations session has ended. Sign in again to continue."
+    },
+    {
+      "model": "deepseek/deepseek-v4.1-flash-1017",
+      "rep": 1,
+      "status": 401,
+      "ms": 191,
+      "jsonOk": false,
+      "auditOk": false,
+      "strokes": null,
+      "issues": [],
+      "error": "Your Pollinations session has ended. Sign in again to continue."
+    },
+    {
+      "model": "mistralai/mistral-large-4",
+      "rep": 1,
+      "status": 401,
+      "ms": 204,
+      "jsonOk": false,
+      "auditOk": false,
+      "strokes": null,
+      "issues": [],
+      "error": "Your Pollinations session has ended. Sign in again to continue."
+    },
+    {
+      "model": "openai/gpt-5.4-nano",
+      "rep": 1,
+      "status": 401,
+      "ms": 495,
+      "jsonOk": false,
+      "auditOk": false,
+      "strokes": null,
+      "issues": [],
+      "error": "Your Pollinations session has ended. Sign in again to continue."
+    }
+  ]
+}

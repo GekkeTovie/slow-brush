@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Slow Brush render gallery</title>
+    <style>
+      body { margin: 0; background: #1a1612; color: #f0e6d2; font-family: Georgia, serif; padding: 24px; }
+      h1 { font-size: 22px; margin: 0 0 20px; }
+      figure { margin: 0 0 28px; display: inline-block; vertical-align: top; }
+      figcaption { margin-top: 8px; font-size: 14px; color: #cbbfa8; max-width: 512px; }
+      canvas { display: block; width: 512px; height: 512px; border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,0.4); }
+      .grid { display: flex; flex-wrap: wrap; gap: 24px; }
+    </style>
+  </head>
+  <body>
+    <h1>Slow Brush — render gallery (specimens and few-shot examples)</h1>
+    <div class="grid" id="grid"></div>
+    <script type="module" src="./render-gallery.ts"></script>
+  </body>
+</html>
