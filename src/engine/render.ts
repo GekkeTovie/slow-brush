@@ -64,6 +64,135 @@ export function partialPolyline(points: Point[], progress: number): Point[] {
   return out;
 }
 
+/**
+ * Add a gentle low-frequency hand tremor to a polyline. The endpoints stay exactly in place
+ * (the envelope is zero there) and no point moves more than `amplitude` units from the path.
+ * Deterministic for a given seed so the same stroke always looks the same.
+ */
+export function wobblePolyline(points: Point[], amplitude: number, seed: number): Point[] {
+  if (points.length < 2 || amplitude <= 0) return points.map((p) => [p[0], p[1]] as Point);
+  const rng = makeRng(seed);
+  const f1 = 1.05 + rng() * 1.15;
+  const f2 = 2.4 + rng() * 2.0;
+  const phase1 = rng() * Math.PI * 2;
+  const phase2 = rng() * Math.PI * 2;
+  const lengths = [0];
+  let total = 0;
+  for (let i = 1; i < points.length; i += 1) {
+    total += Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]);
+    lengths.push(total);
+  }
+  if (total === 0) return points.map((p) => [p[0], p[1]] as Point);
+  return points.map((p, i) => {
+    if (i === 0 || i === points.length - 1) return [p[0], p[1]] as Point;
+    const t = lengths[i] / total;
+    const prev = points[Math.max(0, i - 1)];
+    const next = points[Math.min(points.length - 1, i + 1)];
+    let tx = next[0] - prev[0];
+    let ty = next[1] - prev[1];
+    const len = Math.hypot(tx, ty) || 1;
+    tx /= len;
+    ty /= len;
+    const nx = -ty;
+    const ny = tx;
+    const envelope = Math.pow(Math.sin(Math.PI * t), 0.6);
+    const offset =
+      amplitude * envelope * (0.62 * Math.sin(t * f1 * Math.PI * 2 + phase1) + 0.38 * Math.sin(t * f2 * Math.PI * 2 + phase2));
+    return [p[0] + nx * offset, p[1] + ny * offset] as Point;
+  });
+}
+
+/**
+ * Brush pressure profile: half the stroke width at position t (0..1) along the stroke.
+ * Pressed-down middle, lifted ends. `taper` is the share of the full width left at the tips.
+ */
+export function halfWidthAt(t: number, baseWidth: number, taper = 0.5): number {
+  const p = Math.min(1, Math.max(0, t));
+  const swell = taper + (1 - taper) * Math.pow(Math.sin(Math.PI * p), 0.55);
+  return (baseWidth / 2) * swell;
+}
+
+/**
+ * Outline of a variable-width brush stroke along a polyline (unit coordinates). The renderer fills
+ * this ribbon instead of stroking a constant-width line, which gives tapered, hand-painted contours.
+ */
+export function ribbonPolygon(points: Point[], baseWidth: number, taper = 0.5): Point[] {
+  if (points.length < 2) return [];
+  const lengths = [0];
+  let total = 0;
+  for (let i = 1; i < points.length; i += 1) {
+    total += Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]);
+    lengths.push(total);
+  }
+  if (total === 0) return [];
+  const left: Point[] = [];
+  const right: Point[] = [];
+  for (let i = 0; i < points.length; i += 1) {
+    const t = lengths[i] / total;
+    const prev = points[Math.max(0, i - 1)];
+    const next = points[Math.min(points.length - 1, i + 1)];
+    let tx = next[0] - prev[0];
+    let ty = next[1] - prev[1];
+    const len = Math.hypot(tx, ty);
+    if (len === 0) {
+      tx = 1;
+      ty = 0;
+    } else {
+      tx /= len;
+      ty /= len;
+    }
+    const half = halfWidthAt(t, baseWidth, taper);
+    left.push([points[i][0] - ty * half, points[i][1] + tx * half]);
+    right.push([points[i][0] + ty * half, points[i][1] - tx * half]);
+  }
+  return [...left, ...right.reverse()];
+}
+
+/** Deterministic seed from the geometry of a stroke and its timeline wobble. */
+function strokeSeed(stroke: Stroke, wobble: number): number {
+  let hash = (Math.round((wobble + 1) * 100000) + 17) >>> 0;
+  const mix = (v: number) => {
+    hash = (Math.imul(hash, 31) + Math.round(v * 10)) >>> 0;
+  };
+  switch (stroke.kind) {
+    case 'line':
+      mix(stroke.x1);
+      mix(stroke.y1);
+      mix(stroke.x2);
+      mix(stroke.y2);
+      break;
+    case 'curve':
+    case 'polygon':
+      for (const p of stroke.points) {
+        mix(p[0]);
+        mix(p[1]);
+      }
+      break;
+    case 'ellipse':
+      mix(stroke.cx);
+      mix(stroke.cy);
+      mix(stroke.rx);
+      mix(stroke.ry);
+      break;
+    case 'hatch':
+    case 'wash':
+      mix(stroke.x);
+      mix(stroke.y);
+      mix(stroke.w);
+      mix(stroke.h);
+      break;
+    case 'dot':
+      mix(stroke.x);
+      mix(stroke.y);
+      break;
+    case 'seal':
+      mix(stroke.x);
+      mix(stroke.y);
+      break;
+  }
+  return hash || 7;
+}
+
 /** Parallel hatch lines clipped later to the rectangle. Returned in unit coordinates. */
 export function hatchLines(x: number, y: number, w: number, h: number, angle: number, gap: number): Array<[Point, Point]> {
   const cx = x + w / 2;
@@ -146,59 +275,85 @@ export function brushTip(stroke: Stroke, progress: number): Point {
   }
 }
 
+function washBlob(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number): void {
+  const r = Math.min(w, h) * 0.32;
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, r);
+}
+
+/**
+ * A watercolour wash: two multiply-blended soft blobs (a wide feathered bleed and a tighter
+ * pigment body). Multiply lets overlapping washes deepen like real diluted ink instead of
+ * turning into flat grey rectangles.
+ */
 function drawWash(ctx: CanvasRenderingContext2D, size: number, stroke: Extract<Stroke, { kind: 'wash' }>, progress: number): void {
   const x = toPx(stroke.x, size);
   const y = toPx(stroke.y, size);
   const w = toPx(stroke.w, size);
   const h = toPx(stroke.h, size);
-  const p = Math.min(1, Math.max(0.02, progress));
+  const p = Math.min(1, Math.max(0.04, progress));
+  const fill = colour(stroke.color);
+  const canBlur = typeof ctx.filter === 'string';
+  const spread = Math.min(w, h) * 0.05;
   ctx.save();
-  ctx.globalAlpha = stroke.opacity * p;
-  ctx.fillStyle = colour(stroke.color);
-  const blur = Math.max(2, size * 0.012);
-  if (typeof ctx.filter === 'string') ctx.filter = `blur(${blur}px)`;
-  ctx.beginPath();
-  const r = Math.min(w, h) * 0.18;
-  ctx.roundRect(x, y, w, h, r);
+  ctx.globalCompositeOperation = 'multiply';
+  ctx.fillStyle = fill;
+  // Feathered outer bleed.
+  ctx.globalAlpha = Math.max(0.02, Math.min(0.85, stroke.opacity * p * 0.82));
+  if (canBlur) ctx.filter = `blur(${Math.max(2, size * 0.018)}px)`;
+  washBlob(ctx, x - spread, y - spread, w + spread * 2, h + spread * 2);
+  ctx.fill();
+  // Tighter pigment body with a slightly crisper edge.
+  ctx.globalAlpha = Math.max(0.02, Math.min(0.8, stroke.opacity * p * 0.5));
+  if (canBlur) ctx.filter = `blur(${Math.max(1.2, size * 0.008)}px)`;
+  washBlob(ctx, x + w * 0.05, y + h * 0.05, w * 0.9, h * 0.9);
   ctx.fill();
   ctx.restore();
+}
+
+function fillRibbon(ctx: CanvasRenderingContext2D, size: number, points: Point[], width: number, fill: string, taper: number): void {
+  const ribbon = ribbonPolygon(points, width, taper);
+  if (ribbon.length < 4) return;
+  ctx.beginPath();
+  ctx.moveTo(toPx(ribbon[0][0], size), toPx(ribbon[0][1], size));
+  for (let i = 1; i < ribbon.length; i += 1) ctx.lineTo(toPx(ribbon[i][0], size), toPx(ribbon[i][1], size));
+  ctx.closePath();
+  ctx.fillStyle = fill;
+  ctx.fill();
 }
 
 function drawStroke(ctx: CanvasRenderingContext2D, size: number, stroke: Stroke, progress: number, wobble: number): void {
   const p = Math.min(1, Math.max(0, progress));
   if (p <= 0) return;
   const fill = colour(stroke.color);
+  const seed = strokeSeed(stroke, wobble);
 
   switch (stroke.kind) {
     case 'line': {
-      const x1 = toPx(stroke.x1, size);
-      const y1 = toPx(stroke.y1, size);
-      const x2 = toPx(stroke.x1 + (stroke.x2 - stroke.x1) * p, size);
-      const y2 = toPx(stroke.y1 + (stroke.y2 - stroke.y1) * p, size);
+      // Break the ruler-straight line into a few guide points so the hand tremor can bend it gently.
+      const guide: Point[] = [];
+      for (let i = 0; i <= 4; i += 1) {
+        const t = i / 4;
+        guide.push([stroke.x1 + (stroke.x2 - stroke.x1) * t, stroke.y1 + (stroke.y2 - stroke.y1) * t]);
+      }
+      const wobbled = wobblePolyline(guide, 0.3, seed);
+      const points = partialPolyline(sampleCurve(wobbled, 8), p);
       ctx.save();
-      ctx.strokeStyle = fill;
-      ctx.lineWidth = (stroke.width / 100) * size;
       ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(x1, y1);
-      ctx.lineTo(x2, y2);
-      ctx.stroke();
+      ctx.lineJoin = 'round';
+      fillRibbon(ctx, size, points, stroke.width, fill, 0.55);
       ctx.restore();
       return;
     }
     case 'curve': {
       const sampled = sampleCurve(stroke.points);
-      const pts = partialPolyline(sampled, p);
+      const wobbled = wobblePolyline(sampled, 0.24, seed);
+      const pts = partialPolyline(wobbled, p);
       if (pts.length < 2) return;
       ctx.save();
-      ctx.strokeStyle = fill;
-      ctx.lineWidth = (stroke.width / 100) * size;
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
-      ctx.beginPath();
-      ctx.moveTo(toPx(pts[0][0], size), toPx(pts[0][1], size));
-      for (let i = 1; i < pts.length; i += 1) ctx.lineTo(toPx(pts[i][0], size), toPx(pts[i][1], size));
-      ctx.stroke();
+      fillRibbon(ctx, size, pts, stroke.width, fill, 0.5);
       ctx.restore();
       return;
     }
@@ -220,6 +375,7 @@ function drawStroke(ctx: CanvasRenderingContext2D, size: number, stroke: Stroke,
         ctx.strokeStyle = fill;
         ctx.lineWidth = (stroke.width / 100) * size;
         ctx.lineJoin = 'round';
+        ctx.lineCap = 'round';
         ctx.stroke();
       }
       ctx.restore();
@@ -236,6 +392,8 @@ function drawStroke(ctx: CanvasRenderingContext2D, size: number, stroke: Stroke,
       } else {
         ctx.strokeStyle = fill;
         ctx.lineWidth = (stroke.width / 100) * size;
+        ctx.lineJoin = 'round';
+        ctx.lineCap = 'round';
         ctx.stroke();
       }
       ctx.restore();
@@ -251,7 +409,7 @@ function drawStroke(ctx: CanvasRenderingContext2D, size: number, stroke: Stroke,
       ctx.strokeStyle = fill;
       ctx.lineWidth = (stroke.width / 100) * size;
       ctx.lineCap = 'round';
-      ctx.globalAlpha = 0.85;
+      ctx.globalAlpha = 0.82;
       for (let i = 0; i < shown && i < lines.length; i += 1) {
         const [a, b] = lines[i];
         ctx.beginPath();
@@ -271,7 +429,7 @@ function drawStroke(ctx: CanvasRenderingContext2D, size: number, stroke: Stroke,
       const r = Math.max(0.6, toPx(stroke.r, size) * (0.55 + 0.45 * p));
       ctx.save();
       ctx.globalAlpha = Math.max(0.1, p);
-      const g = ctx.createRadialGradient(x, y, r * 0.1, x, y, r);
+      const g = ctx.createRadialGradient(x, y, r * 0.12, x, y, r);
       g.addColorStop(0, fill);
       g.addColorStop(0.72, fill);
       g.addColorStop(1, 'rgba(0,0,0,0)');
