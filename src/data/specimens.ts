@@ -1,4 +1,5 @@
 import { getPainter, validateScript, type DrawingScript, type PainterId } from '../engine/script';
+import { STYLE_SCRIPTS } from './styleScripts.ts';
 
 /**
  * Hand-written studio specimens. They make zero network calls and let a signed-out visitor
@@ -75,7 +76,6 @@ const RAW_SPECIMENS: SpecimenSpec[] = [
       strokes: [
         { kind: 'wash', color: 'navy', x: 0, y: 0, w: 100, h: 60, opacity: 0.42 },
         { kind: 'wash', color: 'navy', x: 0, y: 46, w: 100, h: 18, opacity: 0.16 },
-        { kind: 'wash', color: 'teal', x: 0, y: 60, w: 100, h: 22, opacity: 0.34 },
         { kind: 'ellipse', color: 'mustard', cx: 80, cy: 17, rx: 7.5, ry: 7.5, fill: true, width: 0.5 },
         { kind: 'wash', color: 'ink', x: 0, y: 73, w: 100, h: 27, opacity: 0.55 },
         { kind: 'polygon', color: 'navy', points: [[2, 58], [2, 36], [14, 36], [14, 46], [24, 46], [24, 26], [36, 26], [36, 58]], fill: true, width: 0.5 },
@@ -162,6 +162,10 @@ const RAW_SPECIMENS: SpecimenSpec[] = [
       ],
     },
   },
+  { id: 'hana-crane', title: STYLE_SCRIPTS.hana.title, painter: 'hana', prompt: STYLE_SCRIPTS.hana.prompt, seed: 1207, note: '', raw: STYLE_SCRIPTS.hana.raw },
+  { id: 'aldric-hare', title: STYLE_SCRIPTS.aldric.title, painter: 'aldric', prompt: STYLE_SCRIPTS.aldric.prompt, seed: 1340, note: '', raw: STYLE_SCRIPTS.aldric.raw },
+  { id: 'cinder-boat', title: STYLE_SCRIPTS.cinder.title, painter: 'cinder', prompt: STYLE_SCRIPTS.cinder.prompt, seed: 1486, note: '', raw: STYLE_SCRIPTS.cinder.raw },
+  { id: 'otto-harbour', title: STYLE_SCRIPTS.otto.title, painter: 'otto', prompt: STYLE_SCRIPTS.otto.prompt, seed: 1523, note: '', raw: STYLE_SCRIPTS.otto.raw },
 ];
 
 export const SPECIMENS: Specimen[] = RAW_SPECIMENS.map((spec) => {
@@ -173,7 +177,7 @@ export const SPECIMENS: Specimen[] = RAW_SPECIMENS.map((spec) => {
     painter: spec.painter,
     prompt: spec.prompt,
     seed: spec.seed,
-    note: `${getPainter(spec.painter).name}, ${getPainter(spec.painter).role}. Hand-written specimen script, ${checked.script.strokes.length} strokes.`,
+    note: `${getPainter(spec.painter).name}, ${getPainter(spec.painter).style}. Hand-written specimen script, ${checked.script.strokes.length} strokes.`,
     script: checked.script,
   };
 });
