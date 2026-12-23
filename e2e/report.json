@@ -4,9 +4,23 @@
     "specimen is labelled as a specimen",
     "specimen finishes at 4x",
     "status reports the finish (Finished. 24 strokes in all.)",
-    "canvas has real paint (135 colour buckets, 443 ink samples, 46 warm samples)",
+    "canvas has real paint (142 colour buckets, 404 ink samples, 95 warm samples)",
     "stroke panel lists the script by kind",
     "studio wall is empty before any live painting",
+    "seven style cards are offered (painter-vera, painter-pip, painter-moss, painter-hana, painter-aldric, painter-cinder, painter-otto)",
+    "style cards list their brushes (Brushes: Sumi-e ink brush Calligraphy nib Dry flat brush Stipple spray)",
+    "prompt deck keeps the 12 classic cards and adds 8 style cards (20 cards)",
+    "Save animation shows a progress indicator while recording",
+    "Save animation is disabled and reports progress while recording (Recording… 1%)",
+    "animation downloads with a clear name (slow-brush-lighthouse-in-fog.webm)",
+    "animation is a valid WebM file (magic bytes 1a 45 df a3, 333608 bytes)",
+    "animation size is reasonable (326 kB)",
+    "Save animation is enabled again after the download",
+    "studio confirms the saved animation (Saved animation · 0.32 MB)",
+    "sumi-e specimen paints to the end (Finished. 35 strokes in all.)",
+    "brush panel lists the brushes the model picked (Sumi-e ink brush 11 Calligraphy nib 7 Dry flat brush 3 Stipple spray 2)",
+    "sumi-e canvas shows ink, vermilion and gold (154 colour buckets, 542 ink samples, 153 warm samples)",
+    "Save PNG still downloads a valid PNG (slow-brush-crane-in-morning-mist.png, 2252 kB)",
     "pressing Paint signed-out opens the sign-in gate",
     "gate explains Pollinations Pay and the player’s own balance",
     "no request is made without a key",
@@ -23,47 +37,57 @@
     "signed-in chip shows the session user from sessionStorage",
     "token lives in sessionStorage only, never localStorage",
     "one model call was made (1)",
-    "request model is the free text model (openai/gpt-5.4-nano)",
+    "request model is the primary free text model (openai/gpt-6.2-sol)",
     "request carries the tab token as a Bearer header",
     "request asks for JSON object output",
-    "system prompt is Pip Poster’s persona",
+    "system prompt is Hana Sumi’s persona",
+    "system prompt carries the brush pack guide (one line per brush with its id and name)",
+    "system prompt names the painter’s style and brush pack",
     "user message carries the prompt and seed",
-    "stubbed script is validated and painted to the end",
+    "stubbed script with an invented brush name is validated and painted to the end",
     "painting title comes from the model script",
     "source badge says Live sitting",
-    "stroke panel counts the validated strokes (How the model drew this 6 STROKES The text model wrote a drawing script, not a p)",
+    "stroke panel counts the validated strokes (How the model drew this 35 STROKES The text model wrote a drawing script, not a )",
+    "the invented brush name and wild value are repaired and reported, not fatal",
+    "brush panel shows the brushes the model picked",
     "finished live painting is hung on the studio wall",
-    "live canvas shows ink and warm paint",
-    "timeline scrub pauses and reports the stroke (Paused. Stroke 3 of 6: polygon (29%))",
+    "live canvas shows ink, warm paint and paper texture",
+    "timeline scrub pauses and reports the stroke (Paused. Stroke 12 of 35: curve (19%))",
     "resuming and finishing does not duplicate the wall entry",
     "desktop live console errors: 0",
     "Moss specimen paints to the end on mobile",
     "mobile finish reports the stroke count (Finished. 41 strokes in all.)",
     "no horizontal overflow on mobile (390 <= 390)",
-    "mobile buttons are at least 32px high (24 buttons checked)",
+    "mobile buttons are at least 32px high (45 buttons checked)",
     "mobile canvas has real paint",
+    "mobile animation downloads as a valid WebM (339 kB)",
     "mobile console errors: 0"
   ],
   "errors": [],
   "screenshots": [
     {
       "name": "desktop.jpg",
-      "bytes": 104520,
+      "bytes": 104021,
+      "quality": 70
+    },
+    {
+      "name": "desktop-sumi-e.jpg",
+      "bytes": 109018,
       "quality": 70
     },
     {
       "name": "desktop-live.jpg",
-      "bytes": 90891,
+      "bytes": 108052,
       "quality": 70
     },
     {
       "name": "mobile.jpg",
-      "bytes": 40496,
+      "bytes": 42216,
       "quality": 70
     },
     {
       "name": "mobile-studio.jpg",
-      "bytes": 34007,
+      "bytes": 37543,
       "quality": 70
     }
   ],
@@ -71,6 +95,15 @@
     "status": 401,
     "bodyStart": "{\"success\":false,\"error\":{\"message\":\"A valid API key is required. Get one at https://enter.pollinations.ai/keys, or buy one with USDC (x402)"
   },
+  "animation": {
+    "name": "slow-brush-lighthouse-in-fog.webm",
+    "bytes": 333608,
+    "head": "1a45dfa3"
+  },
+  "animationMobile": {
+    "name": "slow-brush-three-pears-on-a-windowsill.webm",
+    "bytes": 347372
+  },
   "ok": true,
-  "total": 43
+  "total": 62
 }
