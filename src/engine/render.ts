@@ -1,4 +1,28 @@
 import { getPainter, makeRng, PALETTE, progressAt, type DrawingScript, type PainterSpec, type Sequence, type Stroke, type TimedStroke, type Point } from './script';
+import { defaultBrushParams, drawBrushStroke, type BrushId, type BrushInput, type BrushParams } from './brushes';
+
+/** Resolve the brush and its parameters for a stroke. Old scripts without a brush use the plain ink brush. */
+export function strokeBrush(stroke: Stroke): { brush: BrushId; params: BrushParams } {
+  const brush: BrushId = stroke.brush ?? 'ink';
+  const d = defaultBrushParams(brush);
+  return {
+    brush,
+    params: {
+      taper: stroke.taper ?? d.taper,
+      pressure: stroke.pressure ?? d.pressure,
+      grain: stroke.grain ?? d.grain,
+      opacity: stroke.opacity ?? d.opacity,
+      wetness: stroke.wetness ?? d.wetness,
+      bristles: stroke.bristles ?? d.bristles,
+      ragged: stroke.ragged ?? d.ragged,
+    },
+  };
+}
+
+function paintedStroke(points: Point[], width: number, fill: string, stroke: Stroke, seed: number): BrushInput {
+  const { brush, params } = strokeBrush(stroke);
+  return { points, width, fill, brush, params, seed };
+}
 
 export function toPx(value: number, size: number): number {
   return (value / 100) * size;
@@ -311,17 +335,6 @@ function drawWash(ctx: CanvasRenderingContext2D, size: number, stroke: Extract<S
   ctx.restore();
 }
 
-function fillRibbon(ctx: CanvasRenderingContext2D, size: number, points: Point[], width: number, fill: string, taper: number): void {
-  const ribbon = ribbonPolygon(points, width, taper);
-  if (ribbon.length < 4) return;
-  ctx.beginPath();
-  ctx.moveTo(toPx(ribbon[0][0], size), toPx(ribbon[0][1], size));
-  for (let i = 1; i < ribbon.length; i += 1) ctx.lineTo(toPx(ribbon[i][0], size), toPx(ribbon[i][1], size));
-  ctx.closePath();
-  ctx.fillStyle = fill;
-  ctx.fill();
-}
-
 function drawStroke(ctx: CanvasRenderingContext2D, size: number, stroke: Stroke, progress: number, wobble: number): void {
   const p = Math.min(1, Math.max(0, progress));
   if (p <= 0) return;
@@ -338,10 +351,9 @@ function drawStroke(ctx: CanvasRenderingContext2D, size: number, stroke: Stroke,
       }
       const wobbled = wobblePolyline(guide, 0.3, seed);
       const points = partialPolyline(sampleCurve(wobbled, 8), p);
+      if (points.length < 2) return;
       ctx.save();
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-      fillRibbon(ctx, size, points, stroke.width, fill, 0.55);
+      drawBrushStroke(ctx, size, paintedStroke(points, stroke.width, fill, stroke, seed));
       ctx.restore();
       return;
     }
@@ -351,15 +363,13 @@ function drawStroke(ctx: CanvasRenderingContext2D, size: number, stroke: Stroke,
       const pts = partialPolyline(wobbled, p);
       if (pts.length < 2) return;
       ctx.save();
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-      fillRibbon(ctx, size, pts, stroke.width, fill, 0.5);
+      drawBrushStroke(ctx, size, paintedStroke(pts, stroke.width, fill, stroke, seed));
       ctx.restore();
       return;
     }
     case 'polygon': {
       ctx.save();
-      ctx.globalAlpha = Math.max(0.08, p);
+      ctx.globalAlpha = Math.max(0.08, p) * (stroke.opacity ?? 1);
       ctx.beginPath();
       stroke.points.forEach((pt, i) => {
         const x = toPx(pt[0], size);
@@ -383,7 +393,7 @@ function drawStroke(ctx: CanvasRenderingContext2D, size: number, stroke: Stroke,
     }
     case 'ellipse': {
       ctx.save();
-      ctx.globalAlpha = Math.max(0.08, p);
+      ctx.globalAlpha = Math.max(0.08, p) * (stroke.opacity ?? 1);
       ctx.beginPath();
       ctx.ellipse(toPx(stroke.cx, size), toPx(stroke.cy, size), Math.max(1, toPx(stroke.rx, size)), Math.max(1, toPx(stroke.ry, size)), 0, 0, Math.PI * 2);
       if (stroke.fill) {
@@ -409,7 +419,7 @@ function drawStroke(ctx: CanvasRenderingContext2D, size: number, stroke: Stroke,
       ctx.strokeStyle = fill;
       ctx.lineWidth = (stroke.width / 100) * size;
       ctx.lineCap = 'round';
-      ctx.globalAlpha = 0.82;
+      ctx.globalAlpha = 0.82 * (stroke.opacity ?? 1);
       for (let i = 0; i < shown && i < lines.length; i += 1) {
         const [a, b] = lines[i];
         ctx.beginPath();
@@ -429,7 +439,7 @@ function drawStroke(ctx: CanvasRenderingContext2D, size: number, stroke: Stroke,
       const r = Math.max(0.6, toPx(stroke.r, size) * (0.55 + 0.45 * p));
       ctx.save();
       ctx.globalAlpha = Math.max(0.1, p);
-      const g = ctx.createRadialGradient(x, y, r * 0.12, x, y, r);
+      const g = ctx.createRadialGradient(x, y, r * 0.1, x, y, r);
       g.addColorStop(0, fill);
       g.addColorStop(0.72, fill);
       g.addColorStop(1, 'rgba(0,0,0,0)');
