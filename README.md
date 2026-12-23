@@ -2,14 +2,17 @@
 
 [![Made with pollinations.ai](https://raw.githubusercontent.com/pollinations/pollinations/main/packages/ui/src/brand/badge-made-with.svg)](https://pollinations.ai/?ref=badge)
 
-**Three painters. One easel. Every brushstroke in view.**
+**Seven painters. Twelve brushes. One easel. Every brushstroke in view.**
 
 Slow Brush is a browser-only attic studio built for Pollinations quest
 [#23937: Watch an AI paint by hand](https://github.com/pollinations/pollinations/issues/23937).
 You give a resident painter a subject. The text model writes a **drawing script** — a short list of
-brush commands — and the studio paints it on a real canvas one stroke at a time: washes, ink lines,
-curves, hatching, dots and a red seal. You can pause, scrub the timeline, slow it down, speed it up,
-repaint with a new seed and save the picture.
+brush commands, each naming a brush from that painter's brush pack — and the studio paints it on a
+real canvas one stroke at a time: washes, ink lines, curves, hatching, dots and a red seal. The brush
+pack turns one generic mark into twelve tools with their own character, from sumi-e ink, illumination
+quill and charcoal to impasto oil, watercolour and stipple spray. You can pause, scrub the timeline,
+slow it down, speed it up, repaint with a new seed, save a PNG or save the whole sitting as an
+animation.
 
 - **Watch:** https://slow-brush.vercel.app
 - **Source:** https://github.com/GekkeTovie/slow-brush
@@ -20,10 +23,13 @@ repaint with a new seed and save the picture.
 
 ## What you can do
 
-- **Watch a free specimen right away.** Three hand-written drawing scripts (one per painter) paint
-  themselves on the easel. They make zero network calls and need no sign-in.
-- **Give a painter a subject.** Type your own or pick one of the studio's prompt cards. Choose Vera
-  Vellum, Pip Poster or Moss and press **Paint**. One text-model call returns the script.
+- **Watch a free specimen right away.** Seven hand-written drawing scripts (one per style: ink &
+  wash, poster gouache, watercolour, sumi-e crane, medieval illumination, charcoal boat and oil
+  harbour) paint themselves on the easel. They make zero network calls and need no sign-in.
+- **Give a painter a subject.** Type your own or pick one of the studio's twenty prompt cards (the 12
+  classic cards plus 8 style cards for sumi-e, illumination, charcoal and oil). Choose one of the
+  seven style cards, each showing its brushes, and press **Paint**. One text-model call returns the
+  script with a brush choice and brush parameters for every drawn mark.
 - **Watch it paint by hand.** Every stroke is drawn in order with eased timing, a visible brush tip,
   a paper grain, a lamp glow and a vignette. Contour lines and curves are painted as tapered brush
   ribbons with a faint hand tremor, washes are multiply-blended soft blobs with a feathered bleed
@@ -31,12 +37,66 @@ repaint with a new seed and save the picture.
   switch speed (0.5×, 1×, 2×, 4×), repaint with a new seed, save a PNG, save the whole sitting as a short
   animation or copy a share line.
 - **See how the model drew this.** A panel counts the validated script by stroke kind (lines, curves,
-  washes, dabs, the seal) and reports any strokes the studio dropped or clamped.
+  washes, dabs, the seal), shows a **Brushes picked** chart with the real brush of every drawn mark,
+  and reports any strokes the studio dropped or clamped or any unknown brush name that fell back to
+  the style's own brush.
 - **Keep a studio wall.** Your last six live paintings hang as thumbnails, stored in `localStorage` as
   their drawing scripts so the studio can paint them again when you click one.
 - **Read the rules of the studio.** Unknown commands and colours outside a painter's palette are
   dropped; coordinates are clamped to the sheet; the script is capped at 160 strokes, and a
   composition audit rejects known faults before a script is painted.
+
+## Brush pack and styles
+
+Every painter is a style with its own palette, paper and brush pack. The brush engine is one small
+module (`src/engine/brushes.ts`): each brush draws a tapered ribbon (taper, pressure curve, ragged
+edges) and then adds its own character. `line`, `curve` and `hatch` strokes carry the brush; washes,
+filled shapes, dots and the seal keep their own look. A stroke may set any brush parameter, clamped by
+the validator: `taper` 0.05–1, `pressure` 0.3–2, `grain` 0–1, `opacity` 0.15–1, `wetness` 0–1,
+`bristles` 0–24 (whole number) and `ragged` 0–1. Missing fields use the brush's own defaults.
+
+| Brush id | Name | Character | Default taper / pressure / grain / opacity / wetness / bristles / ragged |
+| --- | --- | --- | --- |
+| `ink` | Sumi-e ink brush | Sharp tapered loaded ink, wet bleed at the start, flying-white flecks at the dry tail | 0.30 / 1.20 / 0.25 / 0.96 / 0.65 / 5 / 0.30 |
+| `quill` | Illumination quill | Fine crisp even pen line for dark outlines and small detail | 0.85 / 0.45 / 0.05 / 1.00 / 0.05 / 1 / 0.08 |
+| `charcoal` | Vine charcoal | Rough dry stick: smudge halo, heavy grain flecks, ragged broken edges | 0.45 / 0.90 / 0.90 / 0.82 / 0.12 / 5 / 0.85 |
+| `impasto` | Impasto oil brush | Thick paint with visible bristle streaks, light ridges and dark grooves | 0.55 / 1.10 / 0.35 / 1.00 / 0.18 / 12 / 0.40 |
+| `watercolour` | Watercolour round | Multiply-blended soft ribbon with feathered bleed and a tighter pigment body | 0.40 / 0.80 / 0.20 / 0.50 / 0.95 / 3 / 0.50 |
+| `drybrush` | Dry flat brush | Bristle streaks that skip and break across the paper tooth | 0.60 / 0.75 / 0.85 / 0.70 / 0.08 / 12 / 0.90 |
+| `nib` | Calligraphy nib | Broad-edged nib: thick on one diagonal, hairline on the other | 0.80 / 0.60 / 0.05 / 1.00 / 0.08 / 2 / 0.12 |
+| `chalk` | Soft chalk | Powdery light body with pale tooth flecks | 0.50 / 0.65 / 0.95 / 0.78 / 0.05 / 4 / 0.70 |
+| `gouache` | Flat gouache | Clean opaque matte body with a slightly ragged edge | 0.55 / 0.85 / 0.12 / 0.97 / 0.25 / 4 / 0.20 |
+| `woodcut` | Woodcut gouge | Hard carved line with nicked ragged edges and small breaks | 0.75 / 0.55 / 0.35 / 1.00 / 0.04 / 2 / 0.65 |
+| `stipple` | Stipple spray | Trail of dots, dense on the path and thinner at the edges | 0.60 / 0.70 / 0.60 / 0.85 / 0.20 / 0 / 0.30 |
+| `pencil` | Graphite pencil | Three light passes with grainy tooth for sketch lines | 0.50 / 0.60 / 0.80 / 0.62 / 0.04 / 3 / 0.50 |
+
+| Painter | Style | Brushes in the pack (default first) | Paper |
+| --- | --- | --- | --- |
+| **Vera Vellum** | Ink & wash | `ink`, `drybrush`, `stipple`, `watercolour` | `#ece3cf` |
+| **Pip Poster** | Poster gouache | `gouache`, `nib`, `chalk`, `drybrush` | `#f1e8d4` |
+| **Moss** | Watercolour | `watercolour`, `drybrush`, `stipple`, `pencil` | `#f0ead9` |
+| **Hana Sumi** | Japanese ink wash (sumi-e) | `ink`, `nib`, `drybrush`, `stipple` | `#f2ead8` |
+| **Brother Aldric** | Medieval manuscript illumination | `quill`, `gouache`, `ink`, `stipple`, `nib` | `#efe2c4` |
+| **Cinder** | Charcoal sketch | `charcoal`, `chalk`, `pencil`, `drybrush` | `#e3dccb` |
+| **Otto Impasto** | Oil painting | `impasto`, `drybrush`, `gouache`, `nib`, `ink` | `#e6d6b8` |
+
+How the model is guided and kept safe:
+
+- **Prompt guide:** every system prompt gets one compact line per brush (`BRUSH_GUIDE`): what the brush
+  is for, when to choose it and which parameters it accepts, plus the painter's style name, its own
+  brush list and a rule to pick the brush that fits the job and vary width, taper and pressure.
+- **Tool definition:** `src/engine/toolSchema.ts` defines the `draw_painting` function tool (title plus
+  strokes, stroke kinds, the twelve-brush enum and every parameter range with min/max). The same
+  schema is published as `community/paint-tool-schema.json`. The generation flow validates every
+  reply with `checkPaintToolArgs` (`validateScript`).
+- **Safe fallback:** an unknown brush name, or a real brush that is not in the painter's pack, falls
+  back to the style's own brush and is counted (`fallback`) — the sitting still finishes. Out-of-range
+  parameters are clamped and counted. The panel shows both in its tidy-up note. A reply that is
+  unusable (not JSON, too few strokes, failed audit) still goes through the one repair round and the
+  fallback model chain.
+- **Bug fixed while building this:** a wash's `opacity` is its water dilution (0.05–0.7), not brush
+  opacity. The validator keeps the wash opacity out of the brush-parameter clamps and never lets
+  brush defaults overwrite it; existing wash-heavy scripts still validate with zero clamps.
 
 ## Animation export
 
@@ -64,11 +124,17 @@ grain, the lamp glow, the vignette and the brush tip, stroke by stroke, with no 
 | Painter | Style | Colours | Temperament |
 | --- | --- | --- | --- |
 | **Vera Vellum** | Ink & wash | `ink`, `vermilion` | Confident pen lines, smoky washes, one red accent and a `VV` seal. Buildings, weather, lighthouses. |
-| **Pip Poster** | Flat gouache | `ink`, `tomato`, `teal`, `mustard`, `navy` | Bold flat shapes and poster colours. Night streets, trams, big moons, a `PP` seal. |
-| **Moss** | Botanical watercolour | `ink`, `sage`, `clay`, `sky`, `plum` | Slow layered washes, wet dabs, stems and dew. Gardens, fruit, windowsills, an `M` seal. |
+| **Pip Poster** | Poster gouache | `ink`, `tomato`, `teal`, `mustard`, `navy` | Bold flat shapes and poster colours. Night streets, trams, big moons, a `PP` seal. |
+| **Moss** | Watercolour | `ink`, `sage`, `clay`, `sky`, `plum` | Slow layered washes, wet dabs, stems and dew. Gardens, fruit, windowsills, an `M` seal. |
+| **Hana Sumi** | Japanese ink wash (sumi-e) | `ink`, `vermilion`, `gold` | Bold loaded strokes, empty paper as mist, one red sun and a few gold flecks. Cranes, pines, mountains, an `HS` seal. |
+| **Brother Aldric** | Medieval manuscript illumination | `ink`, `vermilion`, `ultramarine`, `gold`, `verdigris` | Fine quill outlines, flat jewel fills and gold leaf stars. Hares, walled gardens, towers, a `BA` seal. |
+| **Cinder** | Charcoal sketch | `ink`, `umber`, `ochre`, `crimson` | Rough charcoal, soft smudge, one chalk highlight and one warm accent. Harbours, moors, old boats, a `CS` seal. |
+| **Otto Impasto** | Oil painting | `ink`, `umber`, `ochre`, `ultramarine`, `crimson`, `gold` | Thick bristle-marked brushstrokes and warm light. Harbours at dusk, orchards, tables, an `OI` seal. |
 
-Each painter's full system prompt and the complete script format live in
-[`community/drawing-script.md`](community/drawing-script.md).
+![Seven styles side by side](docs/screenshots/brush-pack/styles-side-by-side.jpg)
+
+Each painter's full system prompt, the brush pack, the `draw_painting` tool schema and the complete
+script format live in [`community/drawing-script.md`](community/drawing-script.md).
 
 ## How Pollinations is used
 
@@ -101,9 +167,9 @@ List prices from `GET https://gen.pollinations.ai/models` on **2026-12-23**:
 | `openai/gpt-6.2-sol` | $1.50 | $0.075 | $7.50 |
 | `openai/gpt-5.4-nano` (fallback) | $0.15 | $0.015 | $0.9375 |
 
-A typical script is about 2,500–4,000 prompt tokens (style, schema guide, worked example and prompt)
-and about 1,500–2,500 completion tokens of JSON, so **one sitting costs roughly $0.01–$0.03** on the
-primary model at list prices (a repaired sitting uses two calls). No image model is called. **A live
+A typical script is about 3,500–5,000 prompt tokens (style, schema guide, brush pack guide, worked
+example and prompt) and about 1,500–2,500 completion tokens of JSON, so **one sitting costs roughly
+$0.02–$0.04** on the primary model at list prices (a repaired sitting uses two calls). No image model is called. **A live
 signed-in sitting and a live payment have not been measured yet** — see
 [Development status](#development-status).
 
@@ -113,7 +179,8 @@ After the schema validator (`src/engine/script.ts` → `validateScript`) the stu
 `auditScript` (`src/engine/audit.ts`). A script with issues is not painted; the issues go back to the model as targeted
 feedback. The audit rejects:
 
-- more than the painter's stroke budget (Vera 64, Pip 64, Moss 96) or fewer than 12 strokes;
+- more than the painter's stroke budget (Vera 64, Pip 64, Moss 96, Hana 56, Aldric 80, Cinder 72,
+  Otto 64) or fewer than 12 strokes;
 - fewer than 3 washes, no broad sky wash, no ground wash or broad ground hatch, or a first stroke
   that is not a wash;
 - a missing seal, more than one seal, or a seal that is not the last stroke;
@@ -122,6 +189,10 @@ feedback. The audit rejects:
 - only one colour, or fewer than 3 accent-colour strokes;
 - a subject smaller than 25 × 20 units or pinned to the edge;
 - strokes dropped for a bad kind/colour, two or more clamped values, or truncated strokes.
+
+A bad brush name or an off-style brush is **not** an audit failure: the validator falls back to the
+style's own brush, counts it in `fallback`, and the sitting finishes. Bad brush parameter values are
+clamped; two or more clamped values still trigger the repair round, and the clamped strokes are kept.
 
 The studio stroke budgets live in `src/engine/audit.ts` (`PAINTER_STROKE_LIMIT`). The painter prompts
 in `src/data/painters.ts` carry the hard composition rules: horizon and ground
@@ -172,17 +243,20 @@ not on a measured side-by-side script comparison.
 Everything that makes a painter is plain text in this repo:
 
 - [`community/drawing-script.md`](community/drawing-script.md) — the full JSON drawing-script schema,
-  what the validator clamps and drops, timing weights, the fixed palette, **all three painter system
-  prompts** and a four-step guide to adding your own painter.
-- [`community/prompt-cards.json`](community/prompt-cards.json) — the studio's 12 prompt cards
-  (`id`, `text`, `mood`). The app's deck (`src/data/promptCards.ts`) must stay identical; a unit test
+  the brush pack and its parameters, the `draw_painting` tool, what the validator clamps, drops and
+  falls back, timing weights, the fixed palette, **all seven painter system prompts** and a guide to adding your own painter.
+- [`community/prompt-cards.json`](community/prompt-cards.json) — the studio's 20 prompt cards
+  (`id`, `text`, `mood`, optional `style`). The app's deck (`src/data/promptCards.ts`) must stay identical; a unit test
   checks this.
-- [`src/data/specimens.ts`](src/data/specimens.ts) — three hand-written specimen scripts that are
-  open to remix and make no network calls.
+- [`src/data/specimens.ts`](src/data/specimens.ts) — seven hand-written specimen scripts (one per
+  style) that are open to remix and make no network calls.
+- [`community/paint-tool-schema.json`](community/paint-tool-schema.json) — the `draw_painting` function
+  tool schema (stroke kinds, brush enum, parameter ranges) as plain JSON.
 
-If you add a painter, a prompt card or a specimen, open a PR or fork the format for your own canvas.
-The three few-shot example scripts live in `src/data/painterExamples.ts` and are rendered by the
-build-only gallery in `scripts/render-gallery.ts`.
+If you add a painter, a brush or a prompt card, open a PR or fork the format for your own canvas.
+The seven few-shot example scripts live in `src/data/painterExamples.ts` (the four brush-pack styles
+in `src/data/styleScripts.ts`) and are rendered by the build-only gallery in
+`scripts/render-gallery.ts`.
 
 ## Run locally
 
@@ -216,7 +290,7 @@ NODE_PATH=/tmp/pw/node_modules \
 node e2e/smoke.mjs
 ```
 
-The render gallery (`scripts/render-gallery.ts`) paints the three specimens and the three few-shot
+The render gallery (`scripts/render-gallery.ts`) paints the seven specimens and the seven few-shot
 examples with the real renderer at their final frame:
 
 ```bash
@@ -226,7 +300,7 @@ npx vite build --config scripts/vite.gallery.config.ts   # -> ../tools/gallery-d
 
 ## Tests
 
-`npm test` runs 78 unit tests in six files, plus one live probe test that is skipped unless
+`npm test` runs 96 unit tests in eight files, plus one live probe test that is skipped unless
 `PROBE_MODELS=1`:
 
 - `src/engine/script.test.ts` — stroke validation: clamps, unknown kinds, palette and painter colour
@@ -242,51 +316,72 @@ npx vite build --config scripts/vite.gallery.config.ts   # -> ../tools/gallery-d
 - `src/engine/render.test.ts` — coordinate mapping, Catmull-Rom curve sampling, length-based polyline
   truncation, hatch line spacing and rotation, brush tip travel for every stroke kind, deterministic
   hand wobble with pinned endpoints, brush pressure taper, ribbon outline geometry.
+- `src/engine/brushes.test.ts` — brush pack: twelve named brushes with defaults inside range and all
+  different, prompt guide lines, brush selection and fallback (unknown, off-style, `round` alias),
+  parameter clamping (flat and nested `params`), taper and pressure curve maths, every style's brush
+  list, and a fake-canvas render of every brush proving distinct call patterns, finite numbers and
+  deterministic output.
+- `src/engine/toolSchema.test.ts` — `draw_painting` tool schema (kinds, brush enum, parameter
+  ranges, integer bristles) matches `community/paint-tool-schema.json`; every example passes as tool
+  arguments with no fallback; every painter prompt carries the brush guide and its style; a bad brush
+  name and wild values fall back and clamp without repair; a sitting with an invented brush still
+  finishes on the primary model; junk tool arguments never throw.
 - `src/engine/gallery.test.ts` — studio wall round-trip, newest first, six-entry cap, de-duplication,
   corrupt storage and blocked storage handling.
 - `src/data/specimens.test.ts` — painter prompts (including rules and worked example), prompt cards
-  matching the open JSON, specimen validity and one specimen per painter; `requestPainting` primary
-  model request, feedback repair round, fallback to nano, immediate stop on 401, fenced JSON, error copy.
+  matching the open JSON (20 cards), specimen validity, one specimen per style, note contents and
+  brush use of the four new styles; `requestPainting` primary model request, feedback repair round,
+  fallback to nano, immediate stop on 401, fenced JSON, error copy.
 - `src/engine/probe.test.ts` — skipped by default; live model comparison against the cottage prompt.
 
-The browser smoke test (`e2e/smoke.mjs`, 51 checks) covers:
+The browser smoke test (`e2e/smoke.mjs`, 62 checks) covers:
 
 1. Signed-out desktop: the Vera specimen paints itself to the end, the canvas holds real paint
    (1024×1024, many colour buckets, ink and warm samples), the stroke panel lists 24 strokes by kind,
-   the wall is empty, zero console errors. **Save animation** shows a progress bar, disables itself
-   while recording, downloads `slow-brush-<title>.webm` with EBML magic bytes `1a 45 df a3` and a
-   reasonable size, then enables itself again and confirms the save.
+   the wall is empty, zero console errors. Seven style cards are offered and each lists its brushes;
+   the prompt deck holds 20 cards (the 12 classic ones plus 8 style cards). **Save animation** shows a
+   progress bar, disables itself while recording, downloads `slow-brush-<title>.webm` with EBML magic
+   bytes `1a 45 df a3` and a reasonable size, then enables itself again and confirms the save.
+   Then the **sumi-e specimen** paints 35 strokes to the end, the brush panel lists the real brushes
+   picked (Sumi-e ink brush, Calligraphy nib, Dry flat brush, Stipple spray), the canvas shows ink,
+   vermilion and gold, and **Save PNG** downloads a valid PNG.
 2. Sign-in gate and OAuth URL: pressing Paint signed-out opens the gate with the Pollinations Pay
    explanation and makes no request; the sign-in button lands on `enter.pollinations.ai/authorize`
    with code + PKCE S256, `scope=profile usage`, `models=text`, `budget=3`, `expiry=7`, a state token,
    the right `redirect_uri`, and no secret or fragment.
 3. Signed-in (stubbed chat endpoint): the request carries the tab token as a Bearer header, uses
-   `openai/gpt-6.2-sol`, JSON object mode, Pip Poster's system prompt (with the hard rules and the
-   worked example) and the prompt text; the stub script (the Pip few-shot example, which passes the
-   audit) is validated, painted, titled, counted (46 strokes), shown as a live sitting and hung on the
-   wall; scrubbing the timeline pauses, resuming finishes without duplicating the wall entry; zero
-   console errors.
+   `openai/gpt-6.2-sol`, JSON object mode, Hana Sumi's system prompt with the brush pack guide and
+   style line, and the prompt text. The stub reply is the sumi-e example with one invented brush name
+   (`glitter`) and one impossible taper (9); the studio falls back to the style brush, clamps the
+   value, reports both in the tidy-up note, paints 35 strokes, shows the brushes picked, hangs the
+   painting on the wall; scrubbing the timeline pauses, resuming finishes without duplicating the
+   wall entry; zero console errors.
 4. Mobile 390×844: the Moss specimen paints 41 strokes to the end, no horizontal overflow, every
    button (including **Save animation**) is at least 32 px high, the canvas holds real paint,
    **Save animation** downloads a valid WebM, zero console errors.
 5. An anonymous probe records today's answer from the free endpoint (401).
 
-Screenshots in `docs/screenshots/`: `desktop.jpg`, `desktop-live.jpg` (stubbed live sitting),
-`mobile.jpg`, `mobile-studio.jpg`. The gallery (`scripts/render-gallery.ts`) renders the three
-specimens and the three few-shot examples (Vera's is the cottage composition from the quest
-feedback).
+Screenshots in `docs/screenshots/`: `desktop.jpg`, `desktop-sumi-e.jpg`, `desktop-live.jpg`,
+`mobile.jpg`, `mobile-studio.jpg`; `docs/screenshots/brush-pack/` holds `style-cards.jpg` (the seven
+style cards with brush chips), `brush-panel.jpg` (brushes picked) and `styles-side-by-side.jpg` (all
+seven style specimens in one sheet). `docs/screenshots/examples/` has the render gallery of all seven
+specimens and seven few-shot examples (Vera's is the cottage composition from the quest feedback).
 
 ## Development status
 
 Checked in this workspace on 2026-12-23:
 
-- `npm run typecheck`, `npm test` (78/78, live probe skipped), `npm run build` and the browser smoke
-  test (51/51) pass. The downloaded WebM was opened in Chromium: 720×720, about 4 s, with the frame
+- `npm run typecheck`, `npm test` (96/96, live probe skipped), `npm run build` and the browser smoke
+  test (62/62) pass. The downloaded WebM was opened in Chromium: 720×720, about 4 s, with the frame
   filling up over time (few dark samples early, many at the end).
-- The renderer, validator, studio audit, feedback-repair and fallback flow, timeline, studio wall,
-  prompt cards and OAuth URL were exercised in real Chromium desktop and mobile viewports with zero
-  console errors. The renderer was also run over the three specimens and three few-shot examples in
-  a real Chromium canvas (previews in `docs/screenshots/examples/`).
+- The renderer, brush pack, validator, studio audit, feedback-repair and fallback flow, timeline,
+  studio wall, prompt cards and OAuth URL were exercised in real Chromium desktop and mobile
+  viewports with zero console errors. The renderer was also run over the seven specimens and seven
+  few-shot examples in a real Chromium canvas (previews in `docs/screenshots/examples/`, sheet in
+  `docs/screenshots/brush-pack/styles-side-by-side.jpg`).
+- **Live model brush selection is not yet seen.** The brush engine, brush choices and specimens were
+  proven with the seven hand-written scripts and a stubbed model reply; a real signed-in model call
+  that picks brushes on its own has not been run in this workspace (anonymous chat returns 401).
 - **Anonymous live model calls do not work from this workspace.** A fresh request with no key to
   `gen.pollinations.ai/v1/chat/completions` returns HTTP 401 (`A valid API key is required`); the probe
   in `e2e/report.json` and `docs/model-probe.json` records this for all six candidate models. That is
@@ -310,18 +405,21 @@ src/
   engine/api.ts            Pollinations client (chat, JSON retry, errors)
   engine/oauth.ts          Pollinations Pay OAuth code + PKCE
   engine/paint.ts          requestPainting: messages -> chatJson -> validated script
-  engine/script.ts         schema, validator, timing, deterministic sequence
+  engine/script.ts         schema, validator (brush fallback + param clamps), timing, deterministic sequence
+  engine/brushes.ts        brush pack: twelve brush recipes, parameters, guide lines, brush drawing
+  engine/toolSchema.ts     draw_painting function tool schema and argument check
   engine/audit.ts          studio audit: stroke budgets and composition rules, feedback issues
   engine/models.ts         primary and fallback text model names
-  engine/render.ts         palette, tapered brush ribbons, washes, hatching, brush tip, renderer
+  engine/render.ts         palette, brush ribbon dispatch, washes, hatching, brush tip, renderer
   engine/animate.ts        animation export: frame plan, WebM/MP4 recording from an off-screen canvas
   engine/paint.ts          requestPainting: model chain, studio feedback round, fallback
   engine/gallery.ts        studio wall storage
   engine/probe.test.ts     opt-in live model probe (PROBE_MODELS=1)
-  data/painters.ts         schema guide + hard composition rules and the three painter prompts
+  data/painters.ts         schema guide, brush pack guide, hard composition rules, seven painter prompts
   data/painterExamples.ts  one worked few-shot script per painter (tested by validator + audit)
-  data/specimens.ts        three hand-written specimen scripts
-  data/promptCards.ts      prompt cards (mirrors community/prompt-cards.json)
+  data/styleScripts.ts     worked examples / specimens for sumi-e, illumination, charcoal and oil
+  data/specimens.ts        seven hand-written specimen scripts (one per style)
+  data/promptCards.ts      prompt cards, 20 in total (mirrors community/prompt-cards.json)
 scripts/                   render gallery (specimens + few-shot examples) for visual checks
 community/                 open drawing-script guide and prompt-card deck
 e2e/smoke.mjs              Playwright browser smoke test (+ report.json)
