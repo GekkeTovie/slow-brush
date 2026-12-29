@@ -190,6 +190,9 @@ async function main() {
     await guest.waitForFunction(() => document.fonts && document.fonts.status === 'loaded').catch(() => {});
     await waitStatus(guest, 'painting', 5000);
     check(true, 'studio opens and the Vera specimen starts painting by itself');
+    const guestCostNote = guest.locator('[data-testid="cost-note"]');
+    check(await guestCostNote.isVisible(), 'cost notice is visible in the studio before any live painting starts');
+    check(/up to three model calls/.test(await guestCostNote.innerText()), `cost notice says one sitting can take up to three model calls (${(await guestCostNote.innerText()).replace(/\s+/g, ' ').trim().slice(0, 90)})`);
     check((await guest.locator('[data-testid="source-badge"]').first().innerText()).includes('Specimen'), 'specimen is labelled as a specimen');
     await guest.click('[data-testid="speed-4x"]');
     await waitStatus(guest, 'done', 15000);
@@ -271,6 +274,7 @@ async function main() {
     check(true, 'pressing Paint signed-out opens the sign-in gate');
     const gateText = await guest.locator('[data-testid="signin-gate"]').innerText();
     check(/Pollinations Pay/.test(gateText) && /own Pollen balance/.test(gateText), 'gate explains Pollinations Pay and the player’s own balance');
+    check(/up to three model calls/.test(gateText) && /no image model is billed/i.test(gateText), 'gate says one sitting can take up to three model calls and no image model is billed');
     check((await guest.locator('[data-testid="paint-error"]').count()) === 0, 'no request is made without a key');
     await guest.click('[data-testid="gate-sign-in"]');
     await guest.waitForURL(/enter\.pollinations\.ai\/authorize/, { timeout: 10000 });
@@ -344,6 +348,11 @@ async function main() {
     await waitStatus(live, 'done', 15000);
     await live.fill('[data-testid="prompt-input"]', 'a red-crowned crane in morning mist');
     await live.click('[data-testid="painter-hana"]');
+    const liveCostNote = live.locator('[data-testid="cost-note"]');
+    check(
+      (await liveCostNote.isVisible()) && /up to three model calls/.test(await liveCostNote.innerText()),
+      'signed-in studio shows the three-call cost notice before Paint is pressed',
+    );
     await live.click('[data-testid="paint-button"]');
     await live.waitForFunction(() => document.querySelectorAll('[data-testid="status"]').length === 1 && document.querySelector('[data-testid="status"]').getAttribute('data-status') === 'painting', null, { timeout: 10000 });
     check(liveLog.calls.length === 1, `one model call was made (${liveLog.calls.length})`);
