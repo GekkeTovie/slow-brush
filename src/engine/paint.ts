@@ -26,6 +26,9 @@ export interface RequestPaintingOptions {
 const MAX_REPLY_TOKENS = 5200;
 const CALL_TIMEOUT_MS = 45_000;
 
+/** Shown before a sitting starts: primary call, one repair round, then one fallback call. */
+export const PAINT_COST_NOTE = 'One sitting can take up to three model calls.';
+
 function usageAdd(a: ChatUsage, b: ChatUsage): ChatUsage {
   return { promptTokens: a.promptTokens + b.promptTokens, completionTokens: a.completionTokens + b.completionTokens };
 }

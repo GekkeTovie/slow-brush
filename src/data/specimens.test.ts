@@ -6,7 +6,7 @@ import { PAINTER_EXAMPLES } from './painterExamples';
 import { PROMPT_CARDS } from './promptCards';
 import { SPECIMENS } from './specimens';
 import { getPainter } from '../engine/script';
-import { requestPainting, paintErrorMessage } from '../engine/paint';
+import { PAINT_COST_NOTE, requestPainting, paintErrorMessage } from '../engine/paint';
 import { PollinationsError } from '../engine/api';
 import { TEXT_MODEL_FALLBACK, TEXT_MODEL_PRIMARY } from '../engine/models';
 import { chatJson } from '../engine/api';
@@ -205,5 +205,19 @@ describe('requestPainting', () => {
     expect(paintErrorMessage(new PollinationsError('rate_limited', 'x'))).toMatch(/busy/);
     expect(paintErrorMessage(new PollinationsError('bad_output', 'Script broke'))).toBe('Script broke');
     expect(paintErrorMessage(new Error('boom'))).toMatch(/snag/);
+  });
+});
+
+describe('paint cost notice', () => {
+  it('says one sitting can take up to three model calls', () => {
+    expect(PAINT_COST_NOTE).toMatch(/up to three model calls/i);
+  });
+
+  it('is shown in the studio before painting and in the sign-in gate', () => {
+    const app = readFileSync(resolve(process.cwd(), 'src/App.tsx'), 'utf8');
+    const studioNote = app.match(/<p[^>]*data-testid="cost-note"[^>]*>[\s\S]*?<\/p>/)?.[0] ?? '';
+    expect(studioNote).toContain('{PAINT_COST_NOTE}');
+    const gateList = app.match(/<ul className="gate-list">[\s\S]*?<\/ul>/)?.[0] ?? '';
+    expect(gateList).toContain('{PAINT_COST_NOTE}');
   });
 });
