@@ -6,7 +6,7 @@ import { PollinationsError, type ChatUsage } from './engine/api';
 import { TEXT_MODEL_FALLBACK, TEXT_MODEL_PRIMARY } from './engine/models';
 import { addToWall, loadWall, makeWallId, saveWall, type WallEntry } from './engine/gallery';
 import { beginSignIn, clearAuth, getAuth, loadDraft, saveDraft, type AuthSession, type SignInOutcome } from './engine/oauth';
-import { paintErrorMessage, requestPainting } from './engine/paint';
+import { PAINT_COST_NOTE, paintErrorMessage, requestPainting } from './engine/paint';
 import { animationFileName, recordAnimation } from './engine/animate';
 import { buildSequence, describeCurrent, getPainter, PALETTE, PAINTERS, type DrawingScript, type PainterId } from './engine/script';
 import { getBrush } from './engine/brushes';
@@ -632,11 +632,12 @@ export default function App({ signInOutcome, signInPending }: AppProps) {
               <button type="button" className="btn primary paint-btn" onClick={handlePaint} disabled={busy} data-testid="paint-button">
                 {busy ? 'The painter is thinking…' : auth ? 'Paint' : 'Paint · sign in first'}
               </button>
-              <p className="small muted cost-note">
-                One sitting = one short text call to <code>{TEXT_MODEL_PRIMARY}</code> on your own Pollinations balance
-                (a few cents at most on Quest credit). The studio audits the script and sends concrete fixes back once if
-                needed; if the primary model is unavailable it falls back to <code>{TEXT_MODEL_FALLBACK}</code>. No image
-                model is called; the canvas you see is drawn by hand from the script.
+              <p className="small muted cost-note" data-testid="cost-note">
+                <strong>{PAINT_COST_NOTE}</strong> Usually one short text call to <code>{TEXT_MODEL_PRIMARY}</code> on your
+                own Pollinations balance (a few cents at most on Quest credit). The studio audits the script and sends
+                concrete fixes back once if needed; if that fails or the primary model is unavailable it falls back to{' '}
+                <code>{TEXT_MODEL_FALLBACK}</code>. No image model is called; the canvas you see is drawn by hand from the
+                script.
               </p>
             </section>
 
@@ -796,7 +797,7 @@ export default function App({ signInOutcome, signInPending }: AppProps) {
             <ul className="gate-list">
               <li>Scope: your profile and usage, text models only.</li>
               <li>Default budget: $3 for 7 days, set on the Pollinations consent screen.</li>
-              <li>One sitting is one short text call; no image model is billed.</li>
+              <li>{PAINT_COST_NOTE} No image model is billed.</li>
             </ul>
             <div className="gate-actions">
               <button type="button" className="btn primary" onClick={() => void startSignIn()} data-testid="gate-sign-in">
